@@ -266,6 +266,14 @@ launcher implementations: `LauncherContentImporter`, `LauncherModImporter`,
 from an older preserved project. Then run the existing Gradle
 build and signing steps for that project.
 
+After synchronizing, the helper applies the IL2CPP runtime patches in
+`unity/il2cpp-patches` to the preserved copy, so `BuildIl2CppTask` compiles
+them into `libil2cpp.so`. Each snippet is inserted before an anchor that must
+appear exactly once in the export. A different Unity runtime therefore fails
+before any file is changed. The current patch makes the Boehm collector skip
+impossible thread stack ranges, which crashed Unity's startup with SIGBUS on
+some phones (issues #35 and #52).
+
 The preserved project's generated `SplitExpectedData.java` must contain a real
 SHA-256. Copying the checkout's `EMBEDDED` placeholder over it makes the launcher
 skip imported OBB validation and migration, which can leave the game without its

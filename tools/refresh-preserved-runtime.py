@@ -2,6 +2,7 @@
 """Refresh runtime code in an existing launcher Gradle project, preserving its data.
 
 The preserved launcher must already have a generated SplitExpectedData SHA256.
+The refreshed IL2CPP runtime gets the source patches in unity/il2cpp-patches.
 This does not build an APK, regenerate import plans, or update version numbers.
 """
 import argparse
@@ -21,11 +22,38 @@ METADATA = (
 GENERATED_LAUNCHER_SOURCES = {"SplitExpectedData.java"}
 MAIN = Path("unityLibrary/src/main")
 JAVA = Path("java/com/megabonk/launcher")
+# Source patches for the IL2CPP runtime that Unity 2023.2.22f1 exports. Each
+# snippet goes right before an anchor that must occur exactly once, so another
+# runtime version fails before anything is refreshed.
+IL2CPP_PATCHES = Path(__file__).resolve().parents[1] / "unity/il2cpp-patches"
+BDWGC_STOP_WORLD = "IL2CPP/external/bdwgc/pthread_stop_world.c"
+IL2CPP_PATCH_POINTS = (
+    # Issues #35 and #52: never scan an impossible thread stack range.
+    (BDWGC_STOP_WORLD, "GC_INNER void GC_push_all_stacks(void)\n", "bdwgc-stack-guard-helpers.c"),
+    (BDWGC_STOP_WORLD, "        GC_push_all_stack_sections(lo, hi, traced_stack_sect);\n", "bdwgc-stack-guard-check.c"),
+    (BDWGC_STOP_WORLD, '#   ifdef DEBUG_THREADS\n      GC_log_printf("World started\\n");\n', "bdwgc-stack-guard-log.c"),
+)
 
 
 def require_file(path):
     if path.is_symlink() or not path.is_file():
         raise ValueError(f"Missing regular file: {path}")
+
+
+def patched_il2cpp_sources(il2cpp_root):
+    """Return {path relative to il2cpp_root: patched bytes} for IL2CPP_PATCH_POINTS."""
+    patched = {}
+    for relative, anchor, snippet in IL2CPP_PATCH_POINTS:
+        path = il2cpp_root / relative
+        if relative not in patched:
+            require_file(path)
+            patched[relative] = path.read_bytes().decode("utf-8")
+        count = patched[relative].count(anchor)
+        if count != 1:
+            raise ValueError(f"IL2CPP patch {snippet} needs exactly one anchor in {path}, found {count}")
+        insert = (IL2CPP_PATCHES / snippet).read_text(encoding="utf-8")
+        patched[relative] = patched[relative].replace(anchor, insert + anchor)
+    return {relative: text.encode("utf-8") for relative, text in patched.items()}
 
 
 def refresh(exported_project, preserved_project, assets_root, *, dry_run=False):
@@ -48,7 +76,9 @@ def refresh(exported_project, preserved_project, assets_root, *, dry_run=False):
             raise ValueError(f"Missing regular IL2CPP directory: {directory}")
     # Refuse an empty/wrong export before rsync --delete can remove old code.
     require_file(il2cpp_source / "Source/il2cppOutput/Il2CppCodeRegistration.cpp")
-    copies = [(source / "assets/bin/Data" / name, target / "assets/bin/Data" / name) for name in METADATA]
+    # rsync copies the export verbatim, so patching its copy is validated here.
+    il2cpp_patches = patched_il2cpp_sources(il2cpp_source)
+    copies =[(source / "assets/bin/Data" / name, target / "assets/bin/Data" / name) for name in METADATA]
     launcher_assets = assets_root / "AndroidSplitLauncher"
     launcher_sources = sorted(path for path in launcher_assets.glob("*.java") if path.name not in GENERATED_LAUNCHER_SOURCES)
     if not launcher_sources:
@@ -69,11 +99,17 @@ def refresh(exported_project, preserved_project, assets_root, *, dry_run=False):
         raise ValueError("rsync is required")
     command = [rsync, "-a", "--delete", "--", str(il2cpp_source) + "/", str(il2cpp_target) + "/"]
     print(f"{'Would refresh' if dry_run else 'Refreshing'} IL2CPP: {il2cpp_source} -> {il2cpp_target}")
+    for relative in il2cpp_patches:
+        print(f"{'Would patch' if dry_run else 'Patch'} IL2CPP runtime: {il2cpp_target / relative}")
     for origin, destination in copies:
         print(f"{'Would copy' if dry_run else 'Copy'} {origin} -> {destination}")
     if dry_run:
         return
     subprocess.run(command, check=True)
+    for relative, data in il2cpp_patches.items():
+        destination = il2cpp_target / relative
+        require_file(destination)
+        destination.write_bytes(data)
     for origin, destination in copies:
         shutil.copy2(origin, destination)
 

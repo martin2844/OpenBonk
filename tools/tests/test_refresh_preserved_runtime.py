@@ -26,6 +26,8 @@ class PreservedRuntimeRefreshTest(unittest.TestCase):
         self.generated = self.target / MODULE.JAVA / "SplitExpectedData.java"
         self.put(self.generated, 'final class SplitExpectedData { static final String SHA256 = "' + "ab" * 32 + '"; }')
         self.put(self.source / "Il2CppOutputProject/Source/il2cppOutput/Il2CppCodeRegistration.cpp", "new code")
+        self.stop_world = "/* start */\n" + "/* between */\n".join(anchor for _, anchor, _ in MODULE.IL2CPP_PATCH_POINTS) + "/* end */\n"
+        self.put(self.source / "Il2CppOutputProject" / MODULE.BDWGC_STOP_WORLD, self.stop_world)
         self.put(self.target / "Il2CppOutputProject/stale.cpp", "old code")
         for name in MODULE.METADATA:
             self.put(self.source / "assets/bin/Data" / name, "new " + name)
@@ -78,6 +80,27 @@ class PreservedRuntimeRefreshTest(unittest.TestCase):
         self.assertEqual((self.target / MODULE.JAVA / "Unrelated.java").read_text(), "generated unrelated")
         self.assertFalse((self.target / "Il2CppOutputProject/stale.cpp").exists())
         self.assertEqual((self.target / "Il2CppOutputProject/Source/il2cppOutput/Il2CppCodeRegistration.cpp").read_text(), "new code")
+
+    @unittest.skipUnless(shutil.which("rsync"), "rsync is required for the real copy fixture")
+    def test_refresh_patches_il2cpp_runtime(self):
+        self.refresh()
+        patched = (self.target / "Il2CppOutputProject" / MODULE.BDWGC_STOP_WORLD).read_text()
+        for _, anchor, snippet in MODULE.IL2CPP_PATCH_POINTS:
+            insert = (MODULE.IL2CPP_PATCHES / snippet).read_text()
+            self.assertEqual(patched.count(insert + anchor), 1, snippet)
+        self.assertTrue(patched.startswith("/* start */\n") and patched.endswith("/* end */\n"))
+        # The export itself is left as Unity wrote it.
+        self.assertEqual((self.source / "Il2CppOutputProject" / MODULE.BDWGC_STOP_WORLD).read_text(), self.stop_world)
+
+    def test_missing_il2cpp_anchor_fails_before_any_mutation(self):
+        _, anchor, _ = MODULE.IL2CPP_PATCH_POINTS[1]
+        for text in (self.stop_world.replace(anchor, ""), self.stop_world + anchor):
+            with self.subTest(count=text.count(anchor)):
+                self.put(self.source / "Il2CppOutputProject" / MODULE.BDWGC_STOP_WORLD, text)
+                before = self.snapshot()
+                with self.assertRaisesRegex(ValueError, "IL2CPP patch"):
+                    self.refresh()
+                self.assertEqual(before, self.snapshot())
 
     def test_placeholder_fails_before_any_mutation(self):
         for value in ("EMBEDDED", "UNRESOLVED", "", "0" * 64):
