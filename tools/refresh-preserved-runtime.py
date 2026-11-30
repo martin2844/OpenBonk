@@ -3,6 +3,7 @@
 
 The preserved launcher must already have a generated SplitExpectedData SHA256.
 The refreshed IL2CPP runtime gets the source patches in unity/il2cpp-patches.
+The project also gets the Steam sign-in build setup (PROJECT_EDITS) once.
 This does not build an APK, regenerate import plans, or update version numbers.
 """
 import argparse
@@ -35,6 +36,51 @@ IL2CPP_PATCH_POINTS = (
 )
 
 
+# Steam sign-in (JavaSteam): its libraries, a newer R8 because the D8 in the
+# Android Gradle Plugin 7.3.1 that Unity uses cannot dex them, the background
+# job that uploads Steam Cloud progress, and the libraries' license notices.
+# Each edit is (file, marker that shows it is done, anchor, text inserted before
+# or after the anchor); anchors must occur exactly once.
+STEAM_DEPENDENCIES = """    // OpenBonk Steam sign-in: JavaSteam plus the runtime pieces it needs on Android.
+    implementation 'in.dragonbra:javasteam:1.8.0'
+    implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2'
+    implementation 'com.google.protobuf:protobuf-java:4.31.1'
+    implementation 'com.squareup.okhttp3:okhttp:5.3.2'
+    implementation('com.madgag.spongycastle:prov:1.58.0.0') {
+        exclude group: 'junit'
+        exclude group: 'org.hamcrest'
+    }
+    implementation 'com.madgag.spongycastle:core:1.58.0.0'
+    implementation 'org.tukaani:xz:1.11'
+    implementation 'com.github.luben:zstd-jni:1.5.7-6@aar'
+    implementation 'com.google.zxing:core:3.5.3'
+"""
+R8_BUILDSCRIPT = """// OpenBonk: D8 in AGP 7.3.1 cannot dex JavaSteam and its dependencies (javac 21 MethodParameters).
+buildscript {
+    repositories {
+        google()
+        mavenCentral()
+    }
+    dependencies {
+        classpath "com.android.tools:r8:8.2.47"
+    }
+}
+
+"""
+NETWORK_STATE = '  <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />\n'
+STEAM_SYNC_SERVICE = ('    <service android:name="com.megabonk.launcher.LauncherSteamSyncJob" '
+                      'android:permission="android.permission.BIND_JOB_SERVICE" android:exported="false" />\n')
+PROJECT_EDITS = (
+    ("unityLibrary/build.gradle", "in.dragonbra:javasteam", "    implementation project('ModPicker.androidlib')\n", "after", STEAM_DEPENDENCIES),
+    ("build.gradle", "com.android.tools:r8:", "plugins {\n", "before", R8_BUILDSCRIPT),
+    ("unityLibrary/src/main/AndroidManifest.xml", "LauncherSteamSyncJob", "  </application>\n", "before", STEAM_SYNC_SERVICE),
+    # The upload job waits for a network connection, which needs this permission.
+    ("launcher/src/main/AndroidManifest.xml", "ACCESS_NETWORK_STATE",
+     '  <uses-permission android:name="android.permission.INTERNET" />\n', "after", NETWORK_STATE),
+)
+STEAM_NOTICES = Path(__file__).resolve().parents[1] / "third_party/openbonk-steam-notices"
+
+
 def require_file(path):
     if path.is_symlink() or not path.is_file():
         raise ValueError(f"Missing regular file: {path}")
@@ -54,6 +100,24 @@ def patched_il2cpp_sources(il2cpp_root):
         insert = (IL2CPP_PATCHES / snippet).read_text(encoding="utf-8")
         patched[relative] = patched[relative].replace(anchor, insert + anchor)
     return {relative: text.encode("utf-8") for relative, text in patched.items()}
+
+
+def project_edits(preserved_project):
+    """Return {path relative to preserved_project: new bytes} for PROJECT_EDITS not yet applied."""
+    edited = {}
+    for relative, marker, anchor, where, text in PROJECT_EDITS:
+        path = preserved_project / relative
+        require_file(path)
+        current = edited.get(relative) or path.read_bytes()
+        content = current.decode("utf-8")
+        if marker in content:
+            continue
+        count = content.count(anchor)
+        if count != 1:
+            raise ValueError(f"Project edit for {relative} needs exactly one anchor, found {count}")
+        content = content.replace(anchor, anchor + text if where == "after" else text + anchor)
+        edited[relative] = content.encode("utf-8")
+    return edited
 
 
 def refresh(exported_project, preserved_project, assets_root, *, dry_run=False):
@@ -78,12 +142,14 @@ def refresh(exported_project, preserved_project, assets_root, *, dry_run=False):
     require_file(il2cpp_source / "Source/il2cppOutput/Il2CppCodeRegistration.cpp")
     # rsync copies the export verbatim, so patching its copy is validated here.
     il2cpp_patches = patched_il2cpp_sources(il2cpp_source)
+    edits = project_edits(preserved_project)
     copies =[(source / "assets/bin/Data" / name, target / "assets/bin/Data" / name) for name in METADATA]
     launcher_assets = assets_root / "AndroidSplitLauncher"
     launcher_sources = sorted(path for path in launcher_assets.glob("*.java") if path.name not in GENERATED_LAUNCHER_SOURCES)
     if not launcher_sources:
         raise ValueError(f"Missing launcher Java sources: {launcher_assets}")
     copies += [(path, target / JAVA / path.name) for path in launcher_sources]
+    copies += [(path, target / "assets/openbonk-diagnostic/notices" / path.name) for path in sorted(STEAM_NOTICES.glob("*.txt"))]
     for origin, destination in copies:
         require_file(origin)
         # Existing runtime files must be regular files. A new launcher class is
@@ -101,6 +167,8 @@ def refresh(exported_project, preserved_project, assets_root, *, dry_run=False):
     print(f"{'Would refresh' if dry_run else 'Refreshing'} IL2CPP: {il2cpp_source} -> {il2cpp_target}")
     for relative in il2cpp_patches:
         print(f"{'Would patch' if dry_run else 'Patch'} IL2CPP runtime: {il2cpp_target / relative}")
+    for relative in edits:
+        print(f"{'Would edit' if dry_run else 'Edit'} build setup: {preserved_project / relative}")
     for origin, destination in copies:
         print(f"{'Would copy' if dry_run else 'Copy'} {origin} -> {destination}")
     if dry_run:
@@ -110,7 +178,10 @@ def refresh(exported_project, preserved_project, assets_root, *, dry_run=False):
         destination = il2cpp_target / relative
         require_file(destination)
         destination.write_bytes(data)
+    for relative, data in edits.items():
+        (preserved_project / relative).write_bytes(data)
     for origin, destination in copies:
+        destination.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(origin, destination)
 
 

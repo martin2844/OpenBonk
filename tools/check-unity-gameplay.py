@@ -28,6 +28,7 @@ CHECKS = (
     ('ItemLampProcCheck', 'passed', False),
     ('AndroidProfileArchiveCheck', 'passed', False),
     ('SaveRecoveryPortCheck', 'passed', False),
+    ('OpenBonkModSaveSplitCheck', 'passed', False),
     ('SaveFailureRetryCheck', 'PASS', False),
     ('SaveManagerResetAllCheck', 'PASS', False),
     ('ItemCombatPortCheck', 'passed', False),

@@ -25,6 +25,12 @@ public static class AndroidProfileArchive
         ValidateAccount(account);
         var files = ReadArchive(input);
         ValidateProfile(files.progression, files.stats);
+        // Exports from OpenBonk 0.1.36 carry the phone-only mod progress too.
+        if (files.modProgress != null)
+        {
+            try { OpenBonkModSaveSplit.Deserialize(files.modProgress); }
+            catch (Exception e) when (!(e is InvalidDataException)) { throw new InvalidDataException("Invalid mod progress file", e); }
+        }
         Directory.CreateDirectory(cloudRoot);
         Recover(cloudRoot, account);
         string current = Path.Combine(cloudRoot, account), previous = Path.Combine(cloudRoot, ".profile-previous-" + account);
@@ -38,6 +44,13 @@ public static class AndroidProfileArchive
             {
                 File.WriteAllText(Path.Combine(stage, item.Item1), item.Item2, StrictUtf8);
                 File.WriteAllText(Path.Combine(stage, item.Item1 + ".bak"), item.Item2, StrictUtf8);
+            }
+            if (files.modProgress != null)
+            {
+                // The imported profile's mod progress replaces this phone's; its backup belonged to the old profile.
+                File.WriteAllText(Path.Combine(stage, OpenBonkModSaveSplit.FileName), files.modProgress, StrictUtf8);
+                string modBackup = Path.Combine(stage, OpenBonkModSaveSplit.FileName + ".bak");
+                if (File.Exists(modBackup)) File.Delete(modBackup);
             }
             if (Directory.Exists(current)) { Directory.Move(current, previous); moved = true; }
             Directory.Move(stage, current); published = true;
@@ -66,10 +79,10 @@ public static class AndroidProfileArchive
         if (string.IsNullOrEmpty(account) || account.Length > 20) throw new InvalidDataException("Invalid account ID");
         foreach (char c in account) if (c < '0' || c > '9') throw new InvalidDataException("Invalid account ID");
     }
-    private static (string progression, string stats) ReadArchive(Stream input)
+    private static (string progression, string stats, string modProgress) ReadArchive(Stream input)
     {
         if (input == null || !input.CanRead || !input.CanSeek || input.Length > ZipLimit) throw new InvalidDataException("Invalid profile ZIP");
-        input.Position = 0; string progression = null, stats = null, prefix = null;
+        input.Position = 0; string progression = null, stats = null, prefix = null, modProgress = null, modParent = null;
         using var zip = new ZipArchive(input, ZipArchiveMode.Read, true);
         if (zip.Entries.Count > 128) throw new InvalidDataException("Too many archive entries");
         foreach (var entry in zip.Entries)
@@ -87,9 +100,16 @@ public static class AndroidProfileArchive
                 if (leaf == "progression.json") { if (progression != null) throw new InvalidDataException("Duplicate progression"); progression = Read(entry); }
                 else { if (stats != null) throw new InvalidDataException("Duplicate stats"); stats = Read(entry); }
             }
+            else if (leaf == OpenBonkModSaveSplit.FileName)
+            {
+                if (modProgress != null) throw new InvalidDataException("Duplicate mod progress");
+                modParent = name.Substring(0, name.Length - leaf.Length);
+                modProgress = Read(entry);
+            }
         }
         if (progression == null || stats == null) throw new InvalidDataException("Profile ZIP needs progression.json and stats.json");
-        return (progression, stats);
+        if (modProgress != null && modParent != prefix) throw new InvalidDataException("Profile files are from different folders");
+        return (progression, stats, modProgress);
     }
     private static string Read(ZipArchiveEntry entry)
     {

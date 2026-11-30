@@ -7,7 +7,7 @@
 ## 你需要什么
 
 - 运行 Android 8 或更高版本的 64 位 Android 设备。该 Beta 版已在搭载 Android 15 的 Retroid Pocket 5 和 iPlay 70 mini Pro 上进行了测试；与其他设备的兼容性尚未确定。
-- 您自己在计算机上兼容的 Steam 安装的 Megabonk。启动器检查特定支持的文件；不同的游戏更新可能不兼容。
+- Steam 上的 Megabonk：可以是您在自己计算机上安装的兼容 Steam 版本（用于创建游戏数据 ZIP），也可以是您的 Steam 帐户（让 OpenBonk 自行下载文件）。启动器检查特定支持的文件；不同的游戏更新可能不兼容。
 - 用于 ZIP、准备和游戏数据的额外可用空间。要求因设备而异。准备工作可能需要几分钟（iPlay 70 mini Pro 测试中大约需要四分钟）。
 - 测试包中的`OpenBonk.apk`。在替换安装之前备份任何现有的测试进度。不同签名的 APK 可能需要单独安装。
 
@@ -49,6 +49,16 @@ py -3 .\tools\create-launcher-steam-zip.py "C:\ruta\a\Megabonk\Megabonk_Data" "$
 2. 打开 OpenBonk。在启动器中选择 **Controller** 或 **Touch**。
 3. 选择**Megabonk game files ZIP**，在下载中找到ZIP并选择它。 **Import prepared Android data** 适用于之前准备的 Android 捆绑包，而不是 Steam ZIP。保持应用程序打开并等待 **Data ready**。消息在阶段之间发生变化，但不显示百分比。
 4. 选择 **Play**。首次启动时，文本和纹理会在游戏菜单出现之前导入。
+
+## 可选：使用 Steam 登录
+
+您可以不在计算机上创建 ZIP，而是使用拥有 Megabonk 的 Steam 帐户登录。
+
+1. 在启动器的 **Steam** 部分，选择 **Sign in with Steam**。用另一部手机上的 Steam 应用扫描此码（Steam Guard，然后扫描二维码），或者选择 **Use account and password** 并通过 Steam Guard 确认。OpenBonk 绝不会保存您的密码：它只保留 Steam 返回的会话，并在此设备上加以保护。您的 Steam 个人资料名称将成为玩家名称。
+2. 选择 **Download Megabonk from Steam**。OpenBonk 只下载所需的文件（约 140 MB），逐一校验，并像处理 ZIP 一样准备游戏数据。建议使用 Wi-Fi。
+3. 开启 **Sync saves with Steam Cloud** 后，OpenBonk 会在每次启动游戏前获取您 PC 上的进度，并在您关闭游戏后上传手机上的进度。如果两者在上次同步后都有更改，它会询问保留哪一份；另一份会作为备份保留在手机上。
+
+Steam Cloud 只传输 PC 版游戏能理解的内容：涉及模组角色、地图和物品的进度会保留在手机上。当启用了会改变正常进度的模组时（例如 Unlock Everything、Item Lab、Lucky Tome 或 Retry），上传会暂停，使用这些模组取得的进度只有在您确认后才会上传。OpenBonk 通过 JavaSteam 与 Steam 通信，方式与 Steam 客户端相同；它不是 Valve 的官方服务。**Sign out of Steam** 会从手机上移除会话。
 
 ## 导入并备份进度
 

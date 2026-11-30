@@ -86,6 +86,7 @@ public final class SplitDataLauncher extends Activity {
     private Button play;
     private EditText playerNameField;
     private Button chooseSteam;
+    private LauncherSteamUi steamUi;
     private Button chooseProfile;
     private Button exportCurrentProfile;
     private Button mods;
@@ -250,6 +251,14 @@ public final class SplitDataLauncher extends Activity {
         chooseSteam.setOnClickListener(v -> openSteamPicker()); chooseSteam.setEnabled(false);
         styleButton(chooseSteam, true); dataCard.addView(chooseSteam, buttonParams());
         dataCard.addView(choose, buttonParams());
+        divider(dataCard, 7);
+        dataCard.addView(uiText("Steam", 13, MUTED));
+        steamUi = new LauncherSteamUi(this, es);
+        dataCard.addView(steamUi.create());
+        steamUi.setEnabled(false);
+        // A download interrupted by a closed app leaves a partial ZIP behind.
+        if (!IMPORT_GATE.isBusy()) new File(getFilesDir(), "megabonk-steam-download.zip").delete();
+        uploadSteamProgressInBackground();
         LinearLayout inputCard = card(); left.addView(inputCard);
         inputCard.addView(cardTitle(es ? "Modo de control" : "Input mode"));
         TextView controlHint = new TextView(this); controlHint.setTextColor(MUTED); controlHint.setTextSize(12);
@@ -459,6 +468,7 @@ public final class SplitDataLauncher extends Activity {
             }
         });
         gameStatusCard.addView(playerNameField, buttonParams());
+        if (LauncherSteamAccount.signedIn(this)) useSteamName(LauncherSteamAccount.personaName(this), false);
         play = new Button(this);
         play.setText(es ? "▶   Jugar" : "▶   Play");
         play.setEnabled(false);
@@ -1033,7 +1043,13 @@ public final class SplitDataLauncher extends Activity {
                     choice.setText(names.get(i)); choice.setTextColor(Color.WHITE); choice.setTextSize(14); choice.setSingleLine(true); choice.setEllipsize(android.text.TextUtils.TruncateAt.END);
                     styleCheckbox(choice); choice.setChecked(selected[i]);
                     choice.setOnCheckedChangeListener((button, checked) -> selected[index] = checked);
-                    results.addView(choice, new LinearLayout.LayoutParams(-1, dp(43)));
+                    LinearLayout row = new LinearLayout(this); row.setGravity(Gravity.CENTER_VERTICAL);
+                    row.addView(choice, new LinearLayout.LayoutParams(0, dp(43), 1));
+                    Button remove = new Button(this); remove.setText(es ? "Borrar" : "Delete"); styleButton(remove, false);
+                    remove.setContentDescription((es ? "Desinstalar " : "Uninstall ") + names.get(i));
+                    remove.setOnClickListener(v -> confirmModUninstall(modsRoot, ids.get(index), names.get(index)));
+                    row.addView(remove, new LinearLayout.LayoutParams(dp(84), dp(37)));
+                    results.addView(row, new LinearLayout.LayoutParams(-1, dp(43)));
                 }
                 pageLabel.setText((page[0] + 1) + " / " + pages); previous.setEnabled(page[0] > 0); next.setEnabled(page[0] + 1 < pages);
             };
@@ -1063,6 +1079,31 @@ public final class SplitDataLauncher extends Activity {
         }
     }
 
+    private void confirmModUninstall(File modsRoot, String id, String name) {
+        showDialog(new AlertDialog.Builder(this).setTitle(es ? "Desinstalar mod" : "Uninstall mod")
+            .setMessage(es ? "¿Desinstalar " + name + "? Se borran sus archivos de este teléfono, también la versión anterior guardada. El progreso que hiciste con este mod queda en tu partida, por si lo volvés a instalar."
+                           : "Uninstall " + name + "? Its files are deleted from this phone, including the saved previous version. The progress you made with it stays in your save, in case you install it again.")
+            .setPositiveButton(es ? "Desinstalar" : "Uninstall", (d, w) -> uninstallMod(modsRoot, id, name))
+            .setNegativeButton(es ? "Cancelar" : "Cancel", null).create());
+    }
+
+    private void uninstallMod(File modsRoot, String id, String name) {
+        if (!IMPORT_GATE.begin()) { modHint.setText(es ? "Ya hay una importación en curso." : "An import is already in progress."); return; }
+        runImport(() -> {
+            String failure = null;
+            try { LauncherModRecovery.uninstall(modsRoot, id, getSharedPreferences(LauncherModState.PREFS, MODE_PRIVATE)); }
+            catch (IOException e) { failure = e.getMessage(); }
+            final String error = failure;
+            runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed()) return;
+                modHint.setText(error == null ? (es ? "Mod desinstalado: " : "Mod uninstalled: ") + name
+                                              : (es ? "No se pudo desinstalar: " : "Could not uninstall: ") + error);
+                if (steamUi != null) steamUi.refresh();
+                showMods();
+            });
+        }, "openbonk-mod-uninstall");
+    }
+
     private void showModActions(File modsRoot) {
         ArrayList<String> available;
         try { available = LauncherModRecovery.previousIds(modsRoot); }
@@ -1084,35 +1125,14 @@ public final class SplitDataLauncher extends Activity {
 
     static boolean validModHooks(JSONObject manifest) { return LauncherModHookValidation.validModHooks(manifest); }
 
-    private static String modDisplayName(JSONObject manifest, String id) {
-        if (manifest == null) return id;
-        JSONObject map = manifest.optJSONObject("map");
-        String name = map == null ? manifest.optString("name", "") : map.optString("name", "");
-        name = name.trim();
-        return name.isEmpty() ? id : name;
-    }
+    private static String modDisplayName(JSONObject manifest, String id) { return LauncherModState.displayName(manifest, id); }
 
     private String installedModDisplayName(String id) {
         File root = getExternalFilesDir(null);
         return root == null || id == null ? id : modDisplayName(readInstalledMod(new File(new File(root, "Mods"), id)), id);
     }
 
-    private JSONObject readInstalledMod(File folder) {
-        File file = new File(folder, "manifest.json");
-        if (!file.isFile() || file.length() > 65536 || !new File(folder, "main.lua").isFile()) return null;
-        try (InputStream in = new FileInputStream(file); ByteArrayOutputStream bytes = new ByteArrayOutputStream()) {
-            byte[] buffer = new byte[4096];
-            int read;
-            while ((read = in.read(buffer)) != -1) {
-                if (bytes.size() + read > 65536) return null;
-                bytes.write(buffer, 0, read);
-            }
-            JSONObject manifest = new JSONObject(new String(bytes.toByteArray(), StandardCharsets.UTF_8));
-            if (!folder.getName().equals(manifest.optString("id"))) return null;
-            boolean content = (manifest.optInt("api") == 3 || manifest.optInt("api") == 4) && "content".equals(manifest.optString("kind"));
-            return content || validModHooks(manifest) ? manifest : null;
-        } catch (Exception ignored) { return null; }
-    }
+    private JSONObject readInstalledMod(File folder) { return LauncherModState.readManifest(folder); }
 
     // Content mods are ready to play as soon as they are imported or updated;
     // Lua mods keep their manifest default.
@@ -1165,6 +1185,7 @@ public final class SplitDataLauncher extends Activity {
             ? (es ? "Importar datos Android preparados" : "Import prepared Android data")
             : (ready ? (es ? "Cambiar datos" : "Change data") : (es ? "Seleccionar datos" : "Choose data")));
         choose.setEnabled(true); chooseSteam.setEnabled(true); chooseProfile.setEnabled(true); exportCurrentProfile.setEnabled(true); play.setEnabled(ready);
+        if (steamUi != null) { steamUi.setDataReady(ready); steamUi.setEnabled(true); }
         mods.setEnabled(true); importModButton.setEnabled(true); onlineMods.setEnabled(true); updateButton.setEnabled(!LauncherOnlineUi.UPDATE.snapshot().busy);
         (ready ? play : LauncherDiagnosticIntegration.available(this) ? chooseSteam : choose).requestFocus();
     }
@@ -1174,6 +1195,7 @@ public final class SplitDataLauncher extends Activity {
         gameDataStatus.setText(es ? "◌  Preparando archivos…" : "◌  Preparing files…"); gameDataStatus.setTextColor(MUTED);
         choose.setEnabled(false); chooseSteam.setEnabled(false); chooseProfile.setEnabled(false); exportCurrentProfile.setEnabled(false);
         play.setEnabled(false); mods.setEnabled(false); importModButton.setEnabled(false); onlineMods.setEnabled(false); updateButton.setEnabled(false);
+        if (steamUi != null) steamUi.setEnabled(false);
     }
 
     private String installedVersion() {
@@ -1800,6 +1822,111 @@ public final class SplitDataLauncher extends Activity {
                 else { setReady(dataReady); showSteamImportFailure(); }
             });
         }, "megabonk-steam-zip");
+    }
+
+    /** Downloads the game files with the signed-in Steam account, then imports them like a ZIP. */
+    void startSteamDownload() {
+        LauncherSteamAccount account = LauncherSteamAccount.load(this);
+        if (account == null) { steamUi.refresh(); return; }
+        if (!IMPORT_GATE.begin()) { message.setText(es ? "Ya hay una importación en curso." : "An import is already in progress."); return; }
+        setImportBusy();
+        final long generation = IMPORT_GATE.generation();
+        final boolean diagnostic = LauncherDiagnosticIntegration.available(this);
+        final long[] progress = new long[3]; // done bytes, total bytes, 1 while downloading
+        progress[2] = 1;
+        message.setText(es ? "Conectando con Steam…" : "Connecting to Steam…");
+        message.postDelayed(new Runnable() {
+            @Override public void run() {
+                if (isFinishing() || isDestroyed() || !IMPORT_GATE.isBusy() || IMPORT_GATE.generation() != generation) return;
+                long done, total;
+                synchronized (progress) { if (progress[2] == 0) return; done = progress[0]; total = progress[1]; }
+                if (total > 0) message.setText(String.format(java.util.Locale.ROOT, es
+                    ? "Descargando Megabonk desde Steam: %d %% (%d de %d MB)" : "Downloading Megabonk from Steam: %d%% (%d of %d MB)",
+                    done * 100 / total, done >> 20, total >> 20));
+                message.postDelayed(this, 500);
+            }
+        }, 500);
+        runImport(() -> {
+            String error = null;
+            File zip = new File(getFilesDir(), "megabonk-steam-download.zip");
+            zip.delete();
+            try (LauncherSteamClient steam = LauncherSteamClient.open(this, account)) {
+                LauncherSteamDepot.download(steam, zip, (done, total) -> {
+                    synchronized (progress) { progress[0] = done; progress[1] = total; }
+                }, new java.util.concurrent.atomic.AtomicBoolean());
+            } catch (LauncherSteamClient.SessionRefusedException e) {
+                error = es ? "Steam cerró la sesión de este teléfono; volvé a iniciar sesión." : "Steam ended this phone's session; sign in again.";
+            } catch (IOException | RuntimeException e) {
+                android.util.Log.w("OpenBonk", "Steam download failed", e);
+                error = steamUi.reason(e);
+            }
+            synchronized (progress) { progress[2] = 0; }
+            if (error == null) {
+                if (diagnostic) runOnUiThread(() -> {
+                    message.setText(es ? "Preparando datos del juego…" : "Preparing game data…");
+                    watchImportProgress(generation);
+                });
+                synchronized (DATA_LOCK) {
+                    try {
+                        if (diagnostic) {
+                            File destination = target();
+                            if (destination == null) throw new IOException("data storage unavailable");
+                            LauncherPreparedSteamImport.installStaged(zip, getFilesDir(), destination, pendingSteam(),
+                                this::plausibleSteamZip, this::valid, MAX_STEAM_BYTES,
+                                LauncherDiagnosticIntegration.create(this, IMPORT_GATE::stage), staged -> {
+                                    OriginalGameDataValidator.Problem problem = OriginalGameDataValidator.problem(staged);
+                                    return problem == null ? null : OriginalGameDataValidator.describeProblem(problem, es);
+                                });
+                        } else try (InputStream in = new FileInputStream(zip)) { stageSteamZip(in); }
+                    } catch (Exception e) {
+                        error = LauncherImportError.describe(e, es);
+                    }
+                }
+            }
+            zip.delete();
+            if (error != null) IMPORT_GATE.steamFailure(error);
+            final String failure = error;
+            runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed() || IMPORT_GATE.generation() != generation) return;
+                if (failure == null && diagnostic) checkData();
+                else if (failure == null) setReady(dataReady);
+                else {
+                    setReady(dataReady);
+                    message.setText((es ? "No se pudo traer el juego desde Steam: " : "Could not get the game from Steam: ") + failure);
+                }
+            });
+        }, "megabonk-steam-download");
+    }
+
+    /**
+     * Uses the Steam profile name as the player name: always right after a
+     * sign-in, otherwise only while the field still has the default name.
+     */
+    void useSteamName(String name, boolean replace) {
+        if (playerNameField == null || name == null || name.trim().isEmpty()) return;
+        String current = playerNameField.getText().toString().trim();
+        if (!replace && !current.isEmpty() && !current.equals("Player")) return;
+        String clean = name.trim();
+        if (clean.length() > 24) clean = clean.substring(0, Character.isHighSurrogate(clean.charAt(23)) ? 23 : 24);
+        playerNameField.setText(clean);
+    }
+
+    /** Uploads progress left over from the last run, if only this phone changed it. */
+    private void uploadSteamProgressInBackground() {
+        if (!LauncherSteamSync.enabled(this)) return;
+        LauncherSteamSyncJob.cancel(this);
+        android.content.Context app = getApplicationContext();
+        new Thread(() -> {
+            try {
+                if (!LauncherSteamSync.uploadIfOnlyLocalChanged(app)) LauncherSteamSyncJob.schedule(app, 2 * 60_000L);
+            } catch (Exception e) {
+                android.util.Log.w("OpenBonk", "Steam Cloud upload at launcher start failed", e);
+            }
+            runOnUiThread(() -> {
+                if (steamUi != null) steamUi.refresh();
+                useSteamName(LauncherSteamAccount.personaName(app), false);
+            });
+        }, "openbonk-steam-upload").start();
     }
 
     private File pendingProfile() { return new File(getFilesDir(), "megabonk-profile.pending.zip"); }
@@ -2498,6 +2625,12 @@ public final class SplitDataLauncher extends Activity {
     }
 
     private void launchGame() {
+        // With Steam Cloud on, bring the latest progress in before the game reads it.
+        if (steamUi != null && LauncherSteamSync.enabled(this)) steamUi.syncBeforePlay(this::startGame);
+        else startGame();
+    }
+
+    private void startGame() {
         SharedPreferences prefs = getSharedPreferences(LAUNCHER_PREFS, MODE_PRIVATE);
         try {
             prepareRuntimeMetadata(prefs);
@@ -2531,6 +2664,10 @@ public final class SplitDataLauncher extends Activity {
         prefs.edit().putLong(LAUNCH_ATTEMPT, attempt).putInt(LAUNCH_PID, android.os.Process.myPid())
             .putString("openbonk_launch_version", version).commit();
         try {
+            // The launcher exits below, so a background job uploads the run's progress once the game closes.
+            if (LauncherSteamSync.enabled(this)) LauncherSteamSyncJob.schedule(this, 2 * 60_000L);
+            // Progress from this run must not reach Steam Cloud without the player's say-so.
+            if (!LauncherModState.enabledProgressMods(this).isEmpty()) LauncherSteamAccount.setModdedSinceSync(this, true);
             startActivity(game);
             finish();
             exitLauncherProcessWhenIdle();

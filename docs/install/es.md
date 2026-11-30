@@ -5,7 +5,7 @@
 ## Qué necesitas
 
 - Un dispositivo Android de 64 bits con Android 8 o posterior. Se hicieron pruebas en Retroid Pocket 5 y en una iPlay 70 mini Pro con Android 15; la compatibilidad con otros dispositivos todavía es limitada.
-- Una copia propia de Megabonk instalada desde Steam en un PC. El launcher reconoce únicamente las versiones de archivos que se probaron; una actualización diferente puede no ser compatible.
+- Megabonk en Steam: una copia propia instalada en un PC, para crear el ZIP de datos del juego, o tu cuenta de Steam, para que OpenBonk descargue los archivos. El launcher reconoce únicamente las versiones de archivos que se probaron; una actualización diferente puede no ser compatible.
 - Espacio libre adicional para el ZIP, la preparación y los datos del juego. La cantidad exacta depende del dispositivo; la preparación puede tardar varios minutos (alrededor de cuatro en una prueba con iPlay 70 mini Pro).
 - La APK `OpenBonk.apk` incluida en este paquete. Si ya tienes una instalación de prueba con progreso, conserva un respaldo antes de reemplazarla: una APK con otra firma puede requerir una instalación separada.
 
@@ -55,6 +55,16 @@ Para respaldar el progreso de Android, cierra completamente el juego, abre el la
 Instala las nuevas APK oficiales sobre la instalación existente para conservar el perfil. También puedes importar en una versión nueva el ZIP exportado por una anterior. Si vas a volver a una versión más antigua, guarda una copia del perfil antes de actualizar.
 
 **Copias de seguridad de Android:** esta versión no desactiva Auto Backup. Según la configuración de tu dispositivo, Android puede incluir datos de la aplicación, como partidas o un perfil pendiente de importar, en la copia de seguridad de tu cuenta y en transferencias entre dispositivos. El launcher usa Internet para las actualizaciones y el catálogo de mods. Si no quieres usar ese respaldo, revisa la configuración de copias de seguridad de Android. Al desinstalar la aplicación se pueden borrar sus datos locales: conserva una copia de tu progreso antes de hacerlo. [Cómo funciona Auto Backup](https://developer.android.com/identity/data/autobackup).
+
+## Opcional: iniciar sesión con Steam
+
+En lugar de crear el ZIP en un PC, puedes iniciar sesión con la cuenta de Steam que tiene Megabonk.
+
+1. En el launcher, en la sección **Steam**, toca **Iniciar sesión con Steam**. Escanea el código con la app de Steam desde otro teléfono (Steam Guard y luego escanear un código QR), o toca **Usar usuario y contraseña** y confirma con Steam Guard. OpenBonk nunca guarda tu contraseña: solo guarda la sesión que devuelve Steam, protegida en este dispositivo. Tu nombre de perfil de Steam pasa a ser el nombre de jugador.
+2. Toca **Descargar Megabonk desde Steam**. OpenBonk descarga solo los archivos que necesita (unos 140 MB), comprueba cada uno y prepara los datos del juego igual que con el ZIP. Conviene usar Wi-Fi.
+3. Con **Sincronizar partidas con Steam Cloud** activado, OpenBonk trae tu progreso del PC antes de cada partida y sube el del teléfono cuando cierras el juego. Si los dos cambiaron desde la última sincronización, pregunta cuál conservar; el otro queda como copia de seguridad en el teléfono.
+
+Steam Cloud solo lleva lo que entiende el juego de PC: el progreso con personajes, mapas e ítems de mods se queda en el teléfono. Mientras haya activado un mod que cambia el progreso normal (por ejemplo Unlock Everything, Item Lab, Lucky Tome o Retry), la subida se pausa, y el progreso hecho con esos mods solo se sube si lo confirmas. OpenBonk se comunica con Steam mediante JavaSteam, como lo hace el cliente de Steam; no es un servicio oficial de Valve. **Cerrar sesión de Steam** borra la sesión del teléfono.
 
 ## Si algo falla
 

@@ -7,6 +7,49 @@ using UnityEngine;
 internal sealed class AndroidSplitLauncherBuild : IPostGenerateGradleAndroidProject
 {
     public int callbackOrder => 1000;
+
+    // Steam sign-in (JavaSteam). Keep in sync with PROJECT_EDITS in tools/refresh-preserved-runtime.py,
+    // which applies the same setup to the preserved Gradle project used for releases.
+    private const string SteamDependencies =
+        "    // OpenBonk Steam sign-in: JavaSteam plus the runtime pieces it needs on Android.\n" +
+        "    implementation 'in.dragonbra:javasteam:1.8.0'\n" +
+        "    implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2'\n" +
+        "    implementation 'com.google.protobuf:protobuf-java:4.31.1'\n" +
+        "    implementation 'com.squareup.okhttp3:okhttp:5.3.2'\n" +
+        "    implementation('com.madgag.spongycastle:prov:1.58.0.0') {\n" +
+        "        exclude group: 'junit'\n" +
+        "        exclude group: 'org.hamcrest'\n" +
+        "    }\n" +
+        "    implementation 'com.madgag.spongycastle:core:1.58.0.0'\n" +
+        "    implementation 'org.tukaani:xz:1.11'\n" +
+        "    implementation 'com.github.luben:zstd-jni:1.5.7-6@aar'\n" +
+        "    implementation 'com.google.zxing:core:3.5.3'\n";
+    private const string R8Buildscript =
+        "// OpenBonk: D8 in AGP 7.3.1 cannot dex JavaSteam and its dependencies (javac 21 MethodParameters).\n" +
+        "buildscript {\n    repositories {\n        google()\n        mavenCentral()\n    }\n" +
+        "    dependencies {\n        classpath \"com.android.tools:r8:8.2.47\"\n    }\n}\n\n";
+
+    private static void AddSteamSignInBuildSetup(string libraryPath)
+    {
+        string library = Path.Combine(libraryPath, "build.gradle");
+        string text = File.ReadAllText(library);
+        const string anchor = "    implementation project('ModPicker.androidlib')\n";
+        if (!text.Contains("in.dragonbra:javasteam"))
+        {
+            int at = text.IndexOf(anchor, System.StringComparison.Ordinal);
+            if (at < 0 || text.IndexOf(anchor, at + 1, System.StringComparison.Ordinal) >= 0)
+                throw new InvalidDataException("unityLibrary build.gradle has no single ModPicker dependency line");
+            File.WriteAllText(library, text.Insert(at + anchor.Length, SteamDependencies));
+        }
+        string root = Path.GetFullPath(Path.Combine(libraryPath, "../build.gradle"));
+        string rootText = File.ReadAllText(root);
+        if (!rootText.Contains("com.android.tools:r8:"))
+        {
+            int at = rootText.IndexOf("plugins {\n", System.StringComparison.Ordinal);
+            if (at < 0) throw new InvalidDataException("root build.gradle has no plugins block");
+            File.WriteAllText(root, rootText.Insert(at, R8Buildscript));
+        }
+    }
     public void OnPostGenerateGradleAndroidProject(string path)
     {
         if (!NativeAndroidBuild.SplitLauncherProbeEnabled) return;
@@ -23,6 +66,7 @@ internal sealed class AndroidSplitLauncherBuild : IPostGenerateGradleAndroidProj
             File.AppendAllText(properties, "\n" + key + escaped + "\n");
             Debug.Log("OpenBonk: configured Android 35 resource tool");
         }
+        AddSteamSignInBuildSetup(path);
         string manifestPath = Path.Combine(path, "src/main/AndroidManifest.xml");
         var doc = new XmlDocument(); doc.Load(manifestPath);
         const string android = "http://schemas.android.com/apk/res/android";
@@ -38,7 +82,8 @@ internal sealed class AndroidSplitLauncherBuild : IPostGenerateGradleAndroidProj
         if (launcherApplication == null) throw new InvalidDataException("Android launcher application missing");
         Set(launcherApplication, "icon", "@drawable/openbonk_icon", android);
         // Online catalog and user-confirmed package updates.
-        foreach (string name in new[] { "android.permission.INTERNET", "android.permission.REQUEST_INSTALL_PACKAGES" })
+        // ACCESS_NETWORK_STATE: the Steam Cloud upload job waits for a network connection.
+        foreach (string name in new[] { "android.permission.INTERNET", "android.permission.REQUEST_INSTALL_PACKAGES", "android.permission.ACCESS_NETWORK_STATE" })
         {
             var permission = launcherDoc.CreateElement("uses-permission");
             Set(permission, "name", name, android);
@@ -50,6 +95,12 @@ internal sealed class AndroidSplitLauncherBuild : IPostGenerateGradleAndroidProj
         Set(provider, "exported", "false", android);
         Set(provider, "grantUriPermissions", "true", android);
         application.AppendChild(provider);
+        // Uploads Steam Cloud progress after the game closes (the launcher exits while the game runs).
+        var steamSync = doc.CreateElement("service");
+        Set(steamSync, "name", "com.megabonk.launcher.LauncherSteamSyncJob", android);
+        Set(steamSync, "permission", "android.permission.BIND_JOB_SERVICE", android);
+        Set(steamSync, "exported", "false", android);
+        application.AppendChild(steamSync);
         launcherDoc.Save(launcherManifest);
         XmlElement unityActivity = null;
         foreach (XmlNode node in application.SelectNodes("activity"))

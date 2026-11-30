@@ -41,12 +41,16 @@ final class LauncherProfileZipValidator {
                 else { if (stats != null) return false; stats = entry; }
             }
             if (progression == null || stats == null) return false;
-            JSONObject p = decrypt(read(zip, progression)), s = decrypt(read(zip, stats));
-            Object silver = p.opt("silver");
-            return (silver instanceof Integer || silver instanceof Long) && p.opt("achievements") instanceof JSONArray &&
-                optionalObject(p, "shopItems") && optionalObject(p, "characterProgression") && s.opt("stats") instanceof JSONObject &&
-                optionalObject(s, "times") && optionalObject(s, "enemyLogs");
+            return validProfile(decrypt(read(zip, progression)), decrypt(read(zip, stats)));
         } catch (Exception e) { return false; }
+    }
+
+    /** The basic shape of decrypted progression.json and stats.json. */
+    static boolean validProfile(JSONObject p, JSONObject s) {
+        Object silver = p.opt("silver");
+        return (silver instanceof Integer || silver instanceof Long) && p.opt("achievements") instanceof JSONArray &&
+            optionalObject(p, "shopItems") && optionalObject(p, "characterProgression") && s.opt("stats") instanceof JSONObject &&
+            optionalObject(s, "times") && optionalObject(s, "enemyLogs");
     }
 
     private static boolean optionalObject(JSONObject json, String name) {
@@ -67,7 +71,7 @@ final class LauncherProfileZipValidator {
         return StandardCharsets.UTF_8.newDecoder().onMalformedInput(CodingErrorAction.REPORT).onUnmappableCharacter(CodingErrorAction.REPORT).decode(ByteBuffer.wrap(out.toByteArray())).toString();
     }
 
-    private static JSONObject decrypt(String text) throws Exception {
+    static JSONObject decrypt(String text) throws Exception {
         StringBuilder encoded = new StringBuilder(text.length());
         for (int i = 0; i < text.length(); i++) {
             char c = text.charAt(i); if (c != ' ' && c != '\t' && c != '\r' && c != '\n') encoded.append(c);

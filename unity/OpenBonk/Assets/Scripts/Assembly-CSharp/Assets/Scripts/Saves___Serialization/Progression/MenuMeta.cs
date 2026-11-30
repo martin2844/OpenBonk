@@ -16,7 +16,7 @@ namespace Assets.Scripts.Saves___Serialization.Progression
 		public EMap lastSelectedMap = EMap.Forest;
 
 		[JsonProperty("lastSelectedModMap", NullValueHandling = NullValueHandling.Ignore), UnityEngine.Scripting.Preserve]
-		internal string LastSelectedModMap { get; private set; }
+		internal string LastSelectedModMap { get; set; }
 
 		public Dictionary<EMap, MapProgress> mapsProgress = new Dictionary<EMap, MapProgress>();
 

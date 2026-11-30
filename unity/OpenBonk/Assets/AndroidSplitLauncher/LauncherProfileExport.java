@@ -31,7 +31,11 @@ final class LauncherProfileExport {
     static void stage(File externalRoot, String id, File dest) throws IOException {
         if (!accounts(externalRoot).contains(id)) throw new IOException("profile unavailable");
         File dir = new File(externalRoot, "Saves/CloudDir/" + id);
-        File[] files = { new File(dir, "progression.json"), new File(dir, "stats.json") };
+        // Mod-only progress (characters, maps and items from mods) lives beside the two shared files.
+        File mods = new File(dir, "openbonk-mod-progress.json");
+        File[] files = mods.isFile() && mods.length() > 0
+            ? new File[] { new File(dir, "progression.json"), new File(dir, "stats.json"), mods }
+            : new File[] { new File(dir, "progression.json"), new File(dir, "stats.json") };
         byte[][] data = new byte[files.length][];
         long[] modified = new long[files.length], lengths = new long[files.length];
         for (int i = 0; i < files.length; i++) {
