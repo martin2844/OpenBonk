@@ -105,14 +105,21 @@ public class SaveManager : MonoBehaviour
 	public void SaveStats()
 	{
 		if (stats == null || !loaded || usingNoSave) return;
-		if (SaveTemp(JsonConvert.SerializeObject(stats, Formatting.Indented), GetStatsPath(), true))
+		// Mod-only entries go to their own file first, so a crash can only duplicate them.
+		if (!OpenBonkModSaveSplit.SaveModProgress(GetModProgressPath(), progression, stats)) return;
+		string json;
+		using (OpenBonkModSaveSplit.StripStats(stats)) json = JsonConvert.SerializeObject(stats, Formatting.Indented);
+		if (SaveTemp(json, GetStatsPath(), true))
 			A_StatsSaved?.Invoke();
 	}
 
 	public void SaveProgression()
 	{
 		if (progression == null || !loaded || usingNoSave) return;
-		if (SaveTemp(JsonConvert.SerializeObject(progression, Formatting.Indented), GetProgressionPath(), true))
+		if (!OpenBonkModSaveSplit.SaveModProgress(GetModProgressPath(), progression, stats)) return;
+		string json;
+		using (OpenBonkModSaveSplit.StripProgression(progression)) json = JsonConvert.SerializeObject(progression, Formatting.Indented);
+		if (SaveTemp(json, GetProgressionPath(), true))
 			A_ProgressionSaved?.Invoke();
 	}
 
@@ -207,6 +214,11 @@ public class SaveManager : MonoBehaviour
 	private string GetProgressionPath()
 	{
 		return Path.Combine(GetCloudFolder(), steamIdSave.ToString(), progressionName);
+	}
+
+	private string GetModProgressPath()
+	{
+		return Path.Combine(GetCloudFolder(), steamIdSave.ToString(), OpenBonkModSaveSplit.FileName);
 	}
 
 	public static string GetControllersPath()
@@ -360,6 +372,8 @@ public class SaveManager : MonoBehaviour
 			failReason = "Failed to load progression file: " + e.Message;
 			return false;
 		}
+		// Mod-only progress is kept beside the shared files; a bad mod file never fails the load.
+		bool modSplitPending = OpenBonkModSaveSplit.MergeAfterLoad(GetModProgressPath(), progression, stats);
 		try { config.Init(); }
 		catch (Exception e) { failPath = configReadPath; failReason = "Failed to initialize config: " + e.Message; return false; }
 		try { stats.Init(); }
@@ -374,6 +388,9 @@ public class SaveManager : MonoBehaviour
 		if (progressionReadPath != progressionPath) recoveredBackupPaths.Add(progressionPath);
 		loaded = true;
 		usingNoSave = false;
+		// Shared files from before the split still hold mod entries: rewrite them once,
+		// now that everything loaded and before any listener or gameplay changes state.
+		if (modSplitPending) SaveProfile();
 		A_SavesLoaded?.Invoke();
 		return true;
 	}
