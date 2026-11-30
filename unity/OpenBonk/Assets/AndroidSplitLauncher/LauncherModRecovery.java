@@ -9,7 +9,7 @@ import java.util.Collections;
 
 /** Same-filesystem mod replacement with recovery after an interrupted rename. */
 final class LauncherModRecovery {
-    private static final String BACKUP = ".previous-";
+    private static final String BACKUP = ".previous-", REMOVING = ".removing-";
     static synchronized int recover(File root) throws IOException {
         if (!root.exists()) return 0;
         int repaired = 0;
@@ -17,6 +17,8 @@ final class LauncherModRecovery {
         if (files == null) throw new IOException("cannot inspect mod storage");
         for (File backup : files) {
             String name = backup.getName();
+            // Left over from an uninstall that was interrupted after the folder was set aside.
+            if (name.startsWith(REMOVING)) { deleteTree(backup); continue; }
             if (!name.startsWith(BACKUP)) continue;
             String id = name.substring(BACKUP.length());
             if (!id.matches("[A-Za-z0-9][A-Za-z0-9._-]{0,63}") || !backup.isDirectory()) throw new IOException("invalid mod backup");
@@ -82,6 +84,30 @@ final class LauncherModRecovery {
         if (moved) try { savePrevious(root, id, backup); } catch (IOException ignored) { }
     }
     private static File historyRoot(File root) { return new File(root.getParentFile(), "ModsHistory"); }
+
+    /**
+     * Uninstalls a mod: its files, its kept previous version, any quarantined
+     * copies and its on/off choice. Progress made with it stays in the save, so
+     * reinstalling the mod brings it back.
+     */
+    static synchronized void uninstall(File root, String id, SharedPreferences prefs) throws IOException {
+        if (!id.matches("[A-Za-z0-9][A-Za-z0-9._-]{0,63}")) throw new IOException("invalid mod");
+        recover(root);
+        File dest = new File(root, id);
+        if (!dest.isDirectory() || java.nio.file.Files.isSymbolicLink(dest.toPath())
+            || !dest.getCanonicalFile().getParentFile().equals(root.getCanonicalFile())) throw new IOException("mod not installed");
+        // Off first, so a half-removed mod is never loaded.
+        if (!prefs.edit().putBoolean(id, false).commit()) throw new IOException("cannot save mod state");
+        File removing = new File(root, REMOVING + id + "-" + UUID.randomUUID());
+        if (!dest.renameTo(removing)) throw new IOException("cannot remove mod");
+        deleteTree(removing);
+        File history = historyRoot(root);
+        File previous = new File(history, id);
+        if (previous.exists()) deleteTree(previous);
+        File[] damaged = history.listFiles((dir, name) -> name.matches("\\.damaged-" + java.util.regex.Pattern.quote(id) + "-[0-9a-f-]{36}"));
+        if (damaged != null) for (File copy : damaged) deleteTree(copy);
+        prefs.edit().remove(id).commit();
+    }
     private static void savePrevious(File root, String id, File backup) throws IOException {
         File history = historyRoot(root);
         if (!history.isDirectory() && !history.mkdirs()) throw new IOException("cannot create mod history");

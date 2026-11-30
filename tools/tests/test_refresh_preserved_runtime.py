@@ -47,6 +47,13 @@ class PreservedRuntimeRefreshTest(unittest.TestCase):
         self.put(self.target / "assets/bin/Data/globalgamemanagers.assets.split0", "preserved game data")
         self.put(self.target / "assets/unity_obb_guid", "preserved OBB identity")
         self.put(self.preserved / "launcher/build.gradle", "preserved version and signing")
+        self.put(self.preserved / "build.gradle", "// root\nplugins {\n    id 'x'\n}\n")
+        self.put(self.preserved / "unityLibrary/build.gradle", "dependencies {\n    implementation project('ModPicker.androidlib')\n}\n")
+        self.put(self.target / "AndroidManifest.xml", "<manifest>\n  <application>\n  </application>\n</manifest>\n")
+        self.put(self.preserved / "launcher/src/main/AndroidManifest.xml",
+                 '<manifest>\n  <uses-permission android:name="android.permission.INTERNET" />\n</manifest>\n')
+        self.edited = {"build.gradle", "unityLibrary/build.gradle", "unityLibrary/src/main/AndroidManifest.xml",
+                       "launcher/src/main/AndroidManifest.xml"}
         self.put(self.source / "assets/bin/Data/globalgamemanagers", "fresh incompatible registry")
 
     @staticmethod
@@ -68,6 +75,8 @@ class PreservedRuntimeRefreshTest(unittest.TestCase):
         after = self.snapshot()
         allowed = {str((self.target / "assets/bin/Data" / name).relative_to(self.root)) for name in MODULE.METADATA}
         allowed.update(str((self.target / MODULE.JAVA / name).relative_to(self.root)) for name in self.launcher_sources)
+        allowed.update(str((self.preserved / name).relative_to(self.root)) for name in self.edited)
+        allowed.update(str((self.target / "assets/openbonk-diagnostic/notices" / p.name).relative_to(self.root)) for p in MODULE.STEAM_NOTICES.glob("*.txt"))
         il2cpp_prefix = str((self.target / "Il2CppOutputProject").relative_to(self.root)) + "/"
         for name in before.keys() | after.keys():
             if name not in allowed and not name.startswith(il2cpp_prefix):
@@ -91,6 +100,26 @@ class PreservedRuntimeRefreshTest(unittest.TestCase):
         self.assertTrue(patched.startswith("/* start */\n") and patched.endswith("/* end */\n"))
         # The export itself is left as Unity wrote it.
         self.assertEqual((self.source / "Il2CppOutputProject" / MODULE.BDWGC_STOP_WORLD).read_text(), self.stop_world)
+
+    @unittest.skipUnless(shutil.which("rsync"), "rsync is required for the real copy fixture")
+    def test_steam_build_setup_is_applied_once(self):
+        self.refresh()
+        first = {name: (self.preserved / name).read_text() for name in self.edited}
+        self.assertIn("in.dragonbra:javasteam:1.8.0", first["unityLibrary/build.gradle"])
+        self.assertTrue(first["build.gradle"].index("com.android.tools:r8:") < first["build.gradle"].index("plugins {"))
+        self.assertIn("LauncherSteamSyncJob", first["unityLibrary/src/main/AndroidManifest.xml"])
+        self.assertIn("ACCESS_NETWORK_STATE", first["launcher/src/main/AndroidManifest.xml"])
+        notices = list((self.target / "assets/openbonk-diagnostic/notices").glob("*.txt"))
+        self.assertTrue(notices)
+        self.refresh()
+        self.assertEqual(first, {name: (self.preserved / name).read_text() for name in self.edited})
+
+    def test_missing_build_setup_anchor_fails_before_any_mutation(self):
+        self.put(self.preserved / "unityLibrary/build.gradle", "dependencies {\n}\n")
+        before = self.snapshot()
+        with self.assertRaisesRegex(ValueError, "Project edit"):
+            self.refresh()
+        self.assertEqual(before, self.snapshot())
 
     def test_missing_il2cpp_anchor_fails_before_any_mutation(self):
         _, anchor, _ = MODULE.IL2CPP_PATCH_POINTS[1]
