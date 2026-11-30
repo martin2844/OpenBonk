@@ -7,7 +7,7 @@
 ## Di cosa hai bisogno
 
 - Un dispositivo Android a 64 bit con Android 8 o versioni successive. La beta è stata testata su un Retroid Pocket 5 e un iPlay 70 mini Pro con Android 15; la compatibilità con altri dispositivi non è ancora stata stabilita.
-- La tua installazione Steam compatibile di Megabonk su un computer. Il programma di avvio controlla i file supportati specifici; un aggiornamento del gioco diverso potrebbe non essere compatibile.
+- Megabonk su Steam: o la tua installazione Steam compatibile su un computer, per creare lo ZIP dei dati di gioco, oppure il tuo account Steam, perché OpenBonk scarichi i file da solo. Il programma di avvio controlla i file supportati specifici; un aggiornamento del gioco diverso potrebbe non essere compatibile.
 - Spazio libero extra per ZIP, preparazione e dati di gioco. I requisiti variano in base al dispositivo. La preparazione può richiedere diversi minuti (circa quattro minuti in un test di iPlay 70 mini Pro).
 - `OpenBonk.apk` nel pacchetto beta. Eseguire il backup di eventuali progressi dei test esistenti prima di sostituire un'installazione. Un APK firmato diversamente potrebbe richiedere un'installazione separata.
 
@@ -49,6 +49,16 @@ Copia il codice ZIP dell'helper in Download su Android e selezionalo al posto de
 2. Apri OpenBonk. Nel programma di avvio scegli **Controller** o **Touch**.
 3. Seleziona **Megabonk game files ZIP**, trova lo ZIP in Download e selezionalo. **Import prepared Android data** è per un bundle Android preparato in precedenza, non per Steam ZIP. Tieni l'app aperta e attendi **Data ready**. Il messaggio cambia tra le fasi, ma non viene mostrata alcuna percentuale.
 4. Selezionare **Play**. Al primo avvio, il testo e le texture vengono importati prima che venga visualizzato il menu di gioco.
+
+## Facoltativo: accedi con Steam
+
+Invece di creare lo ZIP su un computer, puoi accedere con l'account Steam che possiede Megabonk.
+
+1. Nella sezione **Steam** del launcher, seleziona **Sign in with Steam**. Scansiona il codice con l'app di Steam su un altro telefono (Steam Guard, poi scansiona un codice QR), oppure seleziona **Use account and password** e conferma con Steam Guard. OpenBonk non salva mai la tua password: conserva solo la sessione restituita da Steam, protetta su questo dispositivo. Il nome del tuo profilo Steam diventa il nome del giocatore.
+2. Seleziona **Download Megabonk from Steam**. OpenBonk scarica solo i file necessari (circa 140 MB), li controlla uno per uno e prepara i dati di gioco come fa con lo ZIP. Si consiglia il Wi-Fi.
+3. Con l'opzione **Sync saves with Steam Cloud** attiva, OpenBonk recupera i tuoi progressi dal PC prima di ogni avvio del gioco e carica quelli del telefono quando chiudi il gioco. Se entrambi sono cambiati dall'ultima sincronizzazione, ti chiede quale dei due conservare; l'altro resta come backup sul telefono.
+
+Steam Cloud trasferisce solo ciò che il gioco per PC capisce: i progressi con personaggi, mappe e oggetti delle mod restano sul telefono. Finché è attiva una mod che modifica i progressi normali (per esempio Unlock Everything, Item Lab, Lucky Tome o Retry), i caricamenti vengono sospesi e i progressi ottenuti con tali mod vengono caricati solo se confermi. OpenBonk comunica con Steam tramite JavaSteam, come fa il client di Steam; non è un servizio ufficiale di Valve. **Sign out of Steam** rimuove la sessione dal telefono.
 
 ## Importa ed esegui il backup dei progressi
 

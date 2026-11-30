@@ -7,7 +7,7 @@
 ## 필요한 것
 
 - Android 8 이상을 실행하는 64비트 Android 기기. 베타 버전은 Android 15가 설치된 Retroid Pocket 5 및 iPlay 70 mini Pro에서 테스트되었습니다. 다른 장치와의 호환성은 아직 확립되지 않았습니다.
-- 컴퓨터에 Megabonk의 호환 가능한 Steam 설치. 런처는 지원되는 특정 파일을 확인합니다. 다른 게임 업데이트는 호환되지 않을 수 있습니다.
+- Steam의 Megabonk: 게임 데이터 ZIP을 만들기 위한 컴퓨터의 호환되는 본인 Steam 설치본, 또는 OpenBonk가 파일을 직접 다운로드하기 위한 본인 Steam 계정. 런처는 지원되는 특정 파일을 확인합니다. 다른 게임 업데이트는 호환되지 않을 수 있습니다.
 - ZIP, 준비 및 게임 데이터를 위한 추가 여유 공간. 요구 사항은 장치에 따라 다릅니다. 준비에는 몇 분이 소요될 수 있습니다(iPlay 70 mini Pro 테스트 1회에 약 4분 소요).
 - 베타 패키지의 `OpenBonk.apk`입니다. 설치를 교체하기 전에 기존 테스트 진행 상황을 백업하십시오. 다르게 서명된 APK에는 별도의 설치가 필요할 수 있습니다.
 
@@ -49,6 +49,16 @@ py -3 .\tools\create-launcher-steam-zip.py "C:\ruta\a\Megabonk\Megabonk_Data" "$
 2. OpenBonk를 엽니다. 런처에서 **Controller** 또는 **Touch**를 선택합니다.
 3. **Megabonk game files ZIP**를 선택하고 다운로드에서 ZIP을 찾아 선택하세요. **Import prepared Android data**는 Steam ZIP이 아닌 이전에 준비된 Android 번들용입니다. 앱을 열어두고 **Data ready**를 기다립니다. 메시지는 단계마다 변경되지만 백분율은 표시되지 않습니다.
 4. **Play**를 선택합니다. 처음 실행하면 게임 메뉴가 나타나기 전에 텍스트와 텍스처를 가져옵니다.
+
+## 선택 사항: Steam으로 로그인
+
+컴퓨터에서 ZIP을 만드는 대신 Megabonk를 보유한 Steam 계정으로 로그인할 수 있습니다.
+
+1. 런처의 **Steam** 섹션에서 **Sign in with Steam**을 선택하세요. 다른 휴대폰의 Steam 앱으로 코드를 스캔하거나(Steam Guard에서 QR 코드 스캔) **Use account and password**를 선택하고 Steam Guard로 확인하세요. OpenBonk는 비밀번호를 절대 저장하지 않습니다. Steam이 반환한 세션만 이 기기에 보호된 상태로 보관합니다. Steam 프로필 이름이 플레이어 이름이 됩니다.
+2. **Download Megabonk from Steam**을 선택하세요. OpenBonk는 필요한 파일만(약 140MB) 다운로드하고 파일을 하나씩 확인한 뒤 ZIP과 같은 방식으로 게임 데이터를 준비합니다. Wi-Fi 사용을 권장합니다.
+3. **Sync saves with Steam Cloud**를 켜면 OpenBonk는 매번 게임을 시작하기 전에 PC의 진행 상황을 가져오고, 게임을 종료한 후 휴대폰의 진행 상황을 업로드합니다. 마지막 동기화 이후 양쪽이 모두 변경되었다면 어느 쪽을 유지할지 묻습니다. 다른 쪽은 휴대폰에 백업으로 남습니다.
+
+Steam Cloud는 PC 버전 게임이 이해하는 것만 옮깁니다. 모드 캐릭터, 맵, 아이템이 포함된 진행 상황은 휴대폰에 남습니다. 일반 진행 상황을 바꾸는 모드(예: Unlock Everything, Item Lab, Lucky Tome, Retry)가 켜져 있는 동안에는 업로드가 일시 중지되며, 이런 모드로 얻은 진행 상황은 확인한 경우에만 업로드됩니다. OpenBonk는 Steam 클라이언트와 같은 방식으로 JavaSteam을 사용해 Steam과 통신하며, Valve의 공식 서비스가 아닙니다. **Sign out of Steam**은 휴대폰에서 세션을 삭제합니다.
 
 ## 가져오기 및 백업 진행 상황
 
