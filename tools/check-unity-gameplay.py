@@ -29,6 +29,7 @@ CHECKS = (
     ('AndroidProfileArchiveCheck', 'passed', False),
     ('SaveRecoveryPortCheck', 'passed', False),
     ('OpenBonkModSaveSplitCheck', 'passed', False),
+    ('OpenBonkEconomyCheck', 'passed', False),
     ('SaveFailureRetryCheck', 'PASS', False),
     ('SaveManagerResetAllCheck', 'PASS', False),
     ('ItemCombatPortCheck', 'passed', False),

@@ -21,8 +21,9 @@ internal static class AndroidContentMods
     [Serializable, UnityEngine.Scripting.Preserve] private sealed class FileSpec { public string path, sha256; public long size; }
     [Serializable, UnityEngine.Scripting.Preserve] private sealed class CharacterSpec { public string id, name, description, bundle, model, walk, idle, run, jump, surf, surfboard, portrait; public float scale; public HatSpec hat; public OpenBonkCharacterBaseConfig.StatSpec[] baseStats; public OpenBonkCharacterBaseConfig.ColliderSpec collider; }
     [Serializable, UnityEngine.Scripting.Preserve] private sealed class HatSpec { public string bone; public float offsetX, offsetY, offsetZ, scale; }
-    [Serializable, UnityEngine.Scripting.Preserve] private sealed class WeaponSpec { public string id, name, description, effect, icon, lightningColor, soundClip; public float damage, cooldown, range, chainRange, chainProc, chargeSeconds, dischargeRadius, dischargeDamage; public int bounces; public bool dischargeOnAim; }
-    [Serializable, UnityEngine.Scripting.Preserve] private sealed class PassiveSpec { public string name, description; public PerLevelSpec[] perLevel; }
+    [Serializable, UnityEngine.Scripting.Preserve] private sealed class WeaponSpec { public string id, name, description, effect, icon, lightningColor, soundClip, swingColor; public float damage, cooldown, range, chainRange, chainProc, chargeSeconds, dischargeRadius, dischargeDamage, bloodmarkDuration; public int bounces, bloodmarkStacks; public bool dischargeOnAim; }
+    [Serializable, UnityEngine.Scripting.Preserve] private sealed class PassiveSpec { public string name, description; public PerLevelSpec[] perLevel; public EconomySpec economy; }
+    [Serializable, UnityEngine.Scripting.Preserve] private sealed class EconomySpec { public float priceIncreaseReduction; public bool ignoreCreditCardPrices; }
     [Serializable, UnityEngine.Scripting.Preserve] private sealed class PerLevelSpec { public string stat; public float amount; }
     [Serializable, UnityEngine.Scripting.Preserve] private sealed class ItemSpec { public string id, name, description, icon, rarity; public bool inPool; public int maxAmount, maxAmountPerRun; public ItemBonusSpec[] bonuses; public string[] hooks; }
     [Serializable, UnityEngine.Scripting.Preserve] private sealed class ItemBonusSpec { public string stat, mode; public float amount; }
@@ -175,9 +176,9 @@ internal static class AndroidContentMods
         }
         if (manifest.character == null || manifest.weapon == null || manifest.files.Length < 3) throw new InvalidDataException("invalid character manifest");
         var c = manifest.character; var w = manifest.weapon;
-        if ((!string.IsNullOrEmpty(w.icon) && !Text(w.icon, 120)) || (!string.IsNullOrEmpty(w.soundClip) && (!Text(w.soundClip, 120) || w.effect != "lightning"))) throw new InvalidDataException("invalid weapon appearance");
+        if ((!string.IsNullOrEmpty(w.icon) && !Text(w.icon, 120)) || (!string.IsNullOrEmpty(w.soundClip) && (!Text(w.soundClip, 120) || (w.effect != "lightning" && w.effect != "chainsaw")))) throw new InvalidDataException("invalid weapon appearance");
         OpenBonkContentIds.Character(id, c.id); OpenBonkContentIds.Weapon(id, w.id);
-        if (!Text(c.name, 80) || !Text(c.description, 500) || !Text(w.name, 80) || !Text(w.description, 500) || !Text(c.model, 120) || !Text(c.walk, 120) || (w.effect != "lightning" && w.effect != "fireball" && w.effect != "arrow") ||
+        if (!Text(c.name, 80) || !Text(c.description, 500) || !Text(w.name, 80) || !Text(w.description, 500) || !Text(c.model, 120) || !Text(c.walk, 120) || !KnownEffect(w.effect) ||
             !Finite(c.scale, .01f, 10f) || !Finite(w.damage, 0f, 10000f) || !Finite(w.cooldown, .05f, 100f) || !Finite(w.range, .1f, 100f) || !Finite(w.chainRange, 0f, 100f) || !Finite(w.chainProc, 0f, 1f) || w.bounces < 0 || w.bounces > 16)
             throw new InvalidDataException("invalid content definition");
         if ((!string.IsNullOrEmpty(c.idle) && !Text(c.idle, 120)) || (!string.IsNullOrEmpty(c.run) && !Text(c.run, 120)) || (!string.IsNullOrEmpty(c.jump) && !Text(c.jump, 120)) || (!string.IsNullOrEmpty(c.surf) && !Text(c.surf, 120)) || (!string.IsNullOrEmpty(c.surfboard) && !Text(c.surfboard, 120))) throw new InvalidDataException("invalid movement definition");
@@ -187,10 +188,13 @@ internal static class AndroidContentMods
         if (manifest.passive != null)
         {
             var p = manifest.passive;
-            if (!Text(p.name, 80) || !Text(p.description, 500) || p.perLevel == null || p.perLevel.Length == 0 || p.perLevel.Length > 16) throw new InvalidDataException("invalid passive definition");
-            passiveStats = new EStat[p.perLevel.Length]; passiveValues = new float[p.perLevel.Length];
+            // Per-level bonuses are optional when the passive sets price rules.
+            if (!Text(p.name, 80) || !Text(p.description, 500) || (p.perLevel == null && p.economy == null) || (p.perLevel != null && (p.perLevel.Length == 0 || p.perLevel.Length > 16)) ||
+                (p.economy != null && !Finite(p.economy.priceIncreaseReduction, 0f, .9f))) throw new InvalidDataException("invalid passive definition");
+            int bonusCount = p.perLevel == null ? 0 : p.perLevel.Length;
+            passiveStats = new EStat[bonusCount]; passiveValues = new float[bonusCount];
             var seen = new HashSet<EStat>();
-            for (int i = 0; i < p.perLevel.Length; i++)
+            for (int i = 0; i < bonusCount; i++)
             {
                 var bonus = p.perLevel[i];
                 if (bonus == null || !Enum.TryParse(bonus.stat, false, out EStat stat) || !Enum.IsDefined(typeof(EStat), stat) || !seen.Add(stat) || !Finite(bonus.amount, -1f, 1f)) throw new InvalidDataException("invalid per-level bonus");
@@ -229,7 +233,7 @@ internal static class AndroidContentMods
             if (!portrait.LoadImage(File.ReadAllBytes(portraitPath)) || portrait.width > 2048 || portrait.height > 2048) throw new InvalidDataException("invalid portrait");
             var data = DataManager.Instance;
             var baseCharacter = data.GetCharacterData(ECharacter.Fox);
-            var baseWeapon = data.GetWeapon(w.effect == "fireball" ? EWeapon.FireStaff : w.effect == "arrow" ? EWeapon.Bow : EWeapon.LightningStaff);
+            var baseWeapon = data.GetWeapon(TemplateWeapon(w.effect));
             if (!string.IsNullOrEmpty(w.icon))
             {
                 string iconPath = CheckedFile(folder, files, w.icon, 4L * 1024 * 1024);
@@ -240,8 +244,9 @@ internal static class AndroidContentMods
             var weapon = CreateWeapon(id, w, source, weaponIcon != null ? weaponIcon : baseWeapon.icon);
             if (!string.IsNullOrEmpty(w.soundClip))
             {
-                weapon.lightningSound = bundle.LoadAsset<AudioClip>(w.soundClip);
-                if (weapon.lightningSound == null) throw new InvalidDataException("weapon sound missing");
+                var sound = bundle.LoadAsset<AudioClip>(w.soundClip);
+                if (sound == null) throw new InvalidDataException("weapon sound missing");
+                if (w.effect == "chainsaw") weapon.swingSound = sound; else weapon.lightningSound = sound;
             }
             var character = ScriptableObject.CreateInstance<OpenBonkExternalCharacterData>();
             var skin = UnityEngine.Object.Instantiate(data.GetSkin(ECharacter.Fox, 0));
@@ -254,6 +259,7 @@ internal static class AndroidContentMods
                 var passive = ScriptableObject.CreateInstance<OpenBonkLevelPassiveData>();
                 passive.displayName = manifest.passive.name; passive.description = manifest.passive.description; passive.icon = portrait;
                 passive.ePassive = (EPassive)OpenBonkContentIds.Weapon(id, w.id); passive.stats = passiveStats; passive.perLevel = passiveValues;
+                if (manifest.passive.economy != null) { passive.priceIncreaseReduction = manifest.passive.economy.priceIncreaseReduction; passive.ignoreCreditCardPrices = manifest.passive.economy.ignoreCreditCardPrices; }
                 character.passive = passive;
             }
             OpenBonkCharacterBaseConfig.Apply(character, baseCharacter, characterBase);
@@ -464,7 +470,7 @@ internal static class AndroidContentMods
         var w = manifest.weapon;
         if (!string.IsNullOrEmpty(w.soundClip)) throw new InvalidDataException("standalone weapon sound bundle unsupported");
         OpenBonkContentIds.Weapon(id, w.id);
-        if (!Text(w.name, 80) || !Text(w.description, 500) || (w.effect != "lightning" && w.effect != "fireball" && w.effect != "arrow") ||
+        if (!Text(w.name, 80) || !Text(w.description, 500) || !KnownEffect(w.effect) ||
             !Finite(w.damage, 0f, 10000f) || !Finite(w.cooldown, .05f, 100f) || !Finite(w.range, .1f, 100f) ||
             !Finite(w.chainRange, 0f, 100f) || !Finite(w.chainProc, 0f, 1f) || w.bounces < 0 || w.bounces > 16 ||
             !Finite(w.chargeSeconds, 0f, 60f) || !Finite(w.dischargeRadius, 0f, 60f) || !Finite(w.dischargeDamage, 0f, 20f) ||
@@ -493,8 +499,14 @@ internal static class AndroidContentMods
     }
     private static OpenBonkLuaWeaponData CreateWeapon(string id, WeaponSpec w, string source, Texture icon)
     {
-        bool projectile = w.effect == "fireball" || w.effect == "arrow";
-        var baseWeapon = DataManager.Instance.GetWeapon(w.effect == "fireball" ? EWeapon.FireStaff : w.effect == "arrow" ? EWeapon.Bow : EWeapon.LightningStaff);
+        bool projectile = w.effect == "fireball" || w.effect == "arrow", chainsaw = w.effect == "chainsaw";
+        // Every effect except lightning reuses its original weapon's attack prefab.
+        bool template = projectile || chainsaw;
+        if ((w.dischargeOnAim && w.effect != "lightning") ||
+            (!chainsaw && (w.bloodmarkStacks != 0 || w.bloodmarkDuration != 0f || !string.IsNullOrEmpty(w.swingColor))) ||
+            (chainsaw && (w.bloodmarkStacks < 0 || w.bloodmarkStacks > 10 || (w.bloodmarkDuration != 0f && !Finite(w.bloodmarkDuration, .5f, 20f)))))
+            throw new InvalidDataException("invalid weapon effect settings");
+        var baseWeapon = DataManager.Instance.GetWeapon(TemplateWeapon(w.effect));
         var weapon = ScriptableObject.CreateInstance<OpenBonkLuaWeaponData>();
         weapon.isEnabled = true; weapon.externalId = id + ":" + w.id; weapon.displayName = w.name; weapon.description = w.description;
         weapon.effect = w.effect; weapon.icon = icon; weapon.upgradeData = OpenBonkLuaWeaponData.CreateUpgrades(baseWeapon.upgradeData, projectile); weapon.damage = w.damage; weapon.projectiles = 1;
@@ -502,12 +514,22 @@ internal static class AndroidContentMods
         weapon.element = EElement.Lightning; weapon.procCoefficient = 1f; weapon.spawnProjectileRange = w.range; weapon.chainRange = w.chainRange; weapon.chainProcCoefficient = w.chainProc; weapon.luaSource = source;
         weapon.chargeSeconds = w.chargeSeconds; weapon.dischargeRadius = w.dischargeRadius; weapon.dischargeDamage = w.dischargeDamage > 0f ? w.dischargeDamage : 1f; weapon.dischargeOnAim = w.dischargeOnAim;
         if (w.dischargeOnAim) weapon.hasCrosshair = true;
+        if (chainsaw)
+        {
+            weapon.bloodmarkStacks = w.bloodmarkStacks;
+            if (w.bloodmarkDuration > 0f) weapon.bloodmarkDuration = w.bloodmarkDuration;
+            if (!string.IsNullOrEmpty(w.swingColor))
+            {
+                if (w.swingColor.Length != 7 || w.swingColor[0] != '#' || !ColorUtility.TryParseHtmlString(w.swingColor, out Color swing)) throw new InvalidDataException("invalid swing color");
+                weapon.hasSwingColor = true; weapon.swingColor = swing;
+            }
+        }
         if (!string.IsNullOrEmpty(w.lightningColor))
         {
-            if (projectile || w.lightningColor.Length != 7 || w.lightningColor[0] != '#' || !ColorUtility.TryParseHtmlString(w.lightningColor, out Color color)) throw new InvalidDataException("invalid lightning color");
+            if (template || w.lightningColor.Length != 7 || w.lightningColor[0] != '#' || !ColorUtility.TryParseHtmlString(w.lightningColor, out Color color)) throw new InvalidDataException("invalid lightning color");
             weapon.hasLightningColor = true; weapon.lightningColor = color;
         }
-        if (projectile)
+        if (template)
         {
             if (baseWeapon.attack == null) throw new InvalidDataException("projectile template unavailable");
             weapon.attack = baseWeapon.attack; weapon.element = baseWeapon.element; weapon.knockback = baseWeapon.knockback;
@@ -521,6 +543,8 @@ internal static class AndroidContentMods
         }
         return weapon;
     }
+    private static bool KnownEffect(string effect) => effect == "lightning" || effect == "fireball" || effect == "arrow" || effect == "chainsaw";
+    private static EWeapon TemplateWeapon(string effect) => effect == "fireball" ? EWeapon.FireStaff : effect == "arrow" ? EWeapon.Bow : effect == "chainsaw" ? EWeapon.Sword : EWeapon.LightningStaff;
     private static void LoadItem(string folder, string id, Manifest manifest)
     {
         var item = manifest.item;
