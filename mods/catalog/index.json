@@ -11,6 +11,15 @@
       "sha256": "ed683abdfc7da0f8941be45dfed2e9ddd554abfbd85bf35864baace6f6ebab55"
     },
     {
+      "id": "president",
+      "name": "President Peluka",
+      "description": "Requires OpenBonk 0.1.37 or newer. A suited president with a huge mane and a chainsaw that sweeps every enemy in front of him, adds Bloodmark and splashes blood. No Inflation: credit cards never raise prices and every purchase raises prices 20% less.",
+      "version": "1.0.0",
+      "url": "https://github.com/martin2844/OpenBonk/releases/download/v0.1.37-beta/President-Peluka-mod.zip",
+      "size": 263432,
+      "sha256": "b94cf622a21f85dbadd57d528290b0f87d0bb260c01619b9185982ac04439489"
+    },
+    {
       "id": "retry",
       "name": "Retry",
       "description": "Requires OpenBonk 0.1.11 or newer. Revive in place and continue the same run.",
