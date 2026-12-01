@@ -129,6 +129,7 @@ Examples in this repository:
 
 - [Distrito Nimbo / Nimbo District](mods/distrito-nimbo/) — a procedurally generated Japanese neighborhood with hillside streets, shops, vending machines, gachapon, lanterns, moai shrines, Mewtwo bald-head statues, ten animated Pokémon species and three huge bosses that throw elemental volleys.
 - [Pikachu](mods/pikachu/) — an API 3 character with the charged **Thunderbolt**: five seconds of charge, then press **Aim** to discharge blue lightning around Pikachu.
+- [President Peluka](mods/president/) — a suited president with a huge mane and a **Chainsaw** that sweeps everything in front of him, adds Bloodmark and splashes blood. His **No Inflation** passive stops credit cards from raising prices and makes every purchase raise prices 20% less.
 - [Retry](mods/retry/), [Lucky Tome](mods/lucky-tome/), [Offer Tools](mods/offer-tools/) and other small stat and item mods.
 
 ![Nimbo District's Shrine of Balance using the stone Mewtwo statue](docs/screenshots/nimbo.png)

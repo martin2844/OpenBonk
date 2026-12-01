@@ -80,6 +80,7 @@ Experimental API 3 packages use a `manifest.json` with `api: 3`, `kind: "content
 - [Pikachu character and Thunderbolt weapon](../mods/pikachu/) — `attack(level)` returns a damage multiplier; the host handles its lightning effect.
 - [Example Forest](../mods/example-forest/) — a map based on Forest with supported stage hooks.
 - [Practice Arrow](../mods/example-arrow-weapon/) — a weapon based on the host's existing arrow effect.
+- [President Peluka](../mods/president/) — a character whose `chainsaw` weapon adds Bloodmark on every hit, with an `economy` passive that slows price increases (OpenBonk 0.1.37 or newer).
 - [XP item](../mods/example-xp-item/) — a periodic item callback.
 
 For a procedural example, run `python3 mods/example-forest/build.py` from the repository root. It creates `mods/example-forest/example-forest.zip`; copy that ZIP to Android and import it as above. See each example's README for build-specific compatibility and its limits. API 3 asset bundles must target Android and match the host's expectations. Unsupported callbacks or assets cannot be made compatible merely by writing Lua.
