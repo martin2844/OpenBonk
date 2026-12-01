@@ -22,7 +22,13 @@ namespace Assets.Scripts.Inventory__Items__Pickups.Items.ItemImplementations
 		protected override void OnInitOrAmountChanged()
 		{
 			luckPerChest = luckPerChestPerAmount * amount;
-			SetStat(new StatModifier { stat = EStat.ChestPriceMultiplier, modifyType = EStatModifyType.Flat, modification = chestPriceIncreasePerAmount * amount });
+			// OpenBonk: a mod character's passive can stop the card from raising chest prices.
+			SetStat(new StatModifier { stat = EStat.ChestPriceMultiplier, modifyType = EStatModifyType.Flat, modification = ChestPriceIncrease() * amount });
+		}
+
+		private float ChestPriceIncrease()
+		{
+			return OpenBonkEconomy.CreditCardsRaisePrices() ? chestPriceIncreasePerAmount : 0f;
 		}
 
 		public override void Init()
@@ -72,7 +78,7 @@ namespace Assets.Scripts.Inventory__Items__Pickups.Items.ItemImplementations
 
 		public override string GetDescription(LocalizedString localizedString)
 		{
-			return localizedString.GetLocalizedString(new Dictionary<string, object> { ["stat1"] = EnumUtility.EnumToReadable(EStat.Luck) ?? "", ["value1"] = string.Format("+{0}%", luckPerChestPerAmount * 100f), ["stat2"] = EnumUtility.EnumToReadable(EStat.ChestPriceMultiplier) ?? "", ["value2"] = string.Format("+{0}%", chestPriceIncreasePerAmount * 100f) });
+			return localizedString.GetLocalizedString(new Dictionary<string, object> { ["stat1"] = EnumUtility.EnumToReadable(EStat.Luck) ?? "", ["value1"] = string.Format("+{0}%", luckPerChestPerAmount * 100f), ["stat2"] = EnumUtility.EnumToReadable(EStat.ChestPriceMultiplier) ?? "", ["value2"] = string.Format("+{0}%", ChestPriceIncrease() * 100f) });
 		}
 	}
 }

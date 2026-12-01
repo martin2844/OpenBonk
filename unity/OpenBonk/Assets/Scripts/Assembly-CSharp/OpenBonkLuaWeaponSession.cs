@@ -59,7 +59,7 @@ internal sealed class OpenBonkLuaWeaponSession : IDisposable
                 enemy.IsBoss() ? 1 : 0, enemy.IsElite() ? 1 : 0, enemy.hp, distance, out double multiplier, error, (UIntPtr)error.Length);
             if (status != 0) throw new InvalidOperationException(status == 2 ? "Missing attack callback" : Error(error));
             if (double.IsNaN(multiplier) || double.IsInfinity(multiplier) || multiplier < 0d || multiplier > 10d) throw new InvalidOperationException("Attack multiplier must be between 0 and 10");
-            if (data.effect == "fireball" || data.effect == "arrow")
+            if (data.effect == "fireball" || data.effect == "arrow" || data.effect == "chainsaw")
             {
                 WeaponUtility.WeaponAttack(weapon, (float)multiplier);
                 return;

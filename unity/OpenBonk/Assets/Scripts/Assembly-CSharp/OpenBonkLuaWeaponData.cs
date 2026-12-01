@@ -21,6 +21,13 @@ public sealed class OpenBonkLuaWeaponData : WeaponData
     public float chargeSeconds, dischargeRadius = 7f, dischargeDamage = 1f;
     public bool dischargeOnAim;
     public AudioClip lightningSound;
+    // Chainsaw: the Sword's sweep in front of the player with its own color and
+    // sound; every hit adds Bloodmark stacks and splashes blood (OpenBonkChainsaw).
+    public int bloodmarkStacks;
+    public float bloodmarkDuration = 4f;
+    public bool hasSwingColor;
+    public Color swingColor = Color.white;
+    public AudioClip swingSound;
     public override string GetName() => displayName ?? string.Empty;
     public override string GetDescription() => description ?? string.Empty;
     public override string GetInternalName() => externalId ?? string.Empty;

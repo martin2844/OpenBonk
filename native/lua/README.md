@@ -115,6 +115,13 @@ with other games' mod APIs are not yet implemented. A physical Retroid loaded
 the character selection; its full combat and long-run behavior remain to be
 tested. `OpenBonkContentArchive` remains a separate transport test harness.
 
+From OpenBonk 0.1.37 a character's `passive` may also, or instead of
+`perLevel`, declare `economy`: `priceIncreaseReduction` (0-0.9) shrinks every
+price increase after a purchase by that fraction (chests, vendors, microwaves,
+and the reroll, skip and banish buttons), and `ignoreCreditCardPrices: true`
+stops credit cards from raising chest prices. Pot gold keeps the original chest
+price. These rules apply only while that character is being played.
+
 A character may also specify `run`, `jump`, and `surf` clip names and a
 `surfboard` transform name inside `character`, as shown in the Pikachu package
 builder. These names are case-sensitive and must exist in the bundle when
@@ -330,6 +337,18 @@ flight simultaneously, and a separate original Bow projectile and hit. It did
 not validate character-owned arrows or natural offers. The host does not support
 custom projectile models, sounds, or arbitrary engine actions. See
 [`mods/example-arrow-weapon`](../../mods/example-arrow-weapon/README.md).
+
+From OpenBonk 0.1.37, `effect: "chainsaw"` reuses the built-in Sword sweep: it
+hits every enemy in an area in front of the player, with the Sword's timing and
+upgrade template (size, damage, quantity and knockback). It accepts the same
+required fields as the arrow host; the chain fields have no effect. Optional
+chainsaw-only fields: `bloodmarkStacks` (integer 0-10) adds the game's
+Bloodmark debuff to each enemy hit, `bloodmarkDuration` (0.5-20 seconds,
+default 4) sets how long the stacks last before they burst, and `swingColor`
+(`#RRGGBB`) tints the sweep. Every hit also bursts the game's blood effect. A
+character's chainsaw may name an AudioClip from its model bundle in
+`soundClip`; it replaces the Sword's swing sound. See
+[`mods/president`](../../mods/president/README.md) (President Peluka).
 
 External characters may optionally declare an `idle` clip name in the
 `character` object. It must be present in the same model bundle; it plays while

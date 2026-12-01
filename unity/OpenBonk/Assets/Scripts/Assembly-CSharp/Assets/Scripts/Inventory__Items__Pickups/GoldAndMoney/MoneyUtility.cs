@@ -148,7 +148,19 @@ namespace Assets.Scripts.Inventory__Items__Pickups.GoldAndMoney
 			}
 		}
 
+		// OpenBonk: a mod character's passive can shrink the increase after
+		// each chest (OpenBonkEconomy); without one these match the original.
 		public static int GetChestPrice()
+		{
+			return Mathf.RoundToInt(OpenBonkEconomy.Increase(ChestPriceBeforeMultiplier(), chestBasePrice) * PlayerStats.GetStat(EStat.ChestPriceMultiplier));
+		}
+
+		private static int GetChestPriceWithoutPassive()
+		{
+			return Mathf.RoundToInt(ChestPriceBeforeMultiplier() * PlayerStats.GetStat(EStat.ChestPriceMultiplier));
+		}
+
+		private static float ChestPriceBeforeMultiplier()
 		{
 			int n = chestsPurchased;
 			int increase = priceIncreasePerChest * n;
@@ -157,13 +169,14 @@ namespace Assets.Scripts.Inventory__Items__Pickups.GoldAndMoney
 			if (n > 30) increase += (n - 30) * priceIncreasePerChestOver30;
 			if (n > 40) increase += (n - 30) * priceIncreasePerChestOver40;
 			if (n > 50) increase += (n - 30) * priceIncreasePerChestOver50;
-			return Mathf.RoundToInt((chestBasePrice * Mathf.Pow(chestPriceIncrease, n) + increase) * PlayerStats.GetStat(EStat.ChestPriceMultiplier));
+			return chestBasePrice * Mathf.Pow(chestPriceIncrease, n) + increase;
 		}
 
 		public static int GetShadyguyPrice()
 		{
-			return Mathf.RoundToInt(chestBasePrice * Mathf.Pow(chestPriceIncrease, chestsPurchased * 0.65f)
-				* (MapController.index + 1) * PlayerStats.GetStat(EStat.ChestPriceMultiplier));
+			float price = chestBasePrice * Mathf.Pow(chestPriceIncrease, chestsPurchased * 0.65f) * (MapController.index + 1);
+			float startingPrice = chestBasePrice * (MapController.index + 1);
+			return Mathf.RoundToInt(OpenBonkEconomy.Increase(price, startingPrice) * PlayerStats.GetStat(EStat.ChestPriceMultiplier));
 		}
 
 		public static int GetItemPriceShadyGuy(EItemRarity rarity)
@@ -178,7 +191,8 @@ namespace Assets.Scripts.Inventory__Items__Pickups.GoldAndMoney
 			var inventory = GameManager.Instance.GetPlayerInventory();
 			if (inventory.itemInventory.GetItem(EItem.Pumpkin) is ItemPumpkin pumpkin)
 				multiplier *= pumpkin.GetRewardMultiplier();
-			return Mathf.RoundToInt(Mathf.Clamp(GetChestPrice() * potMoneyFractionOfChest, 0f, 1000f) * multiplier);
+			// Pots pay a share of the chest price; a cheaper-chest passive does not lower it.
+			return Mathf.RoundToInt(Mathf.Clamp(GetChestPriceWithoutPassive() * potMoneyFractionOfChest, 0f, 1000f) * multiplier);
 		}
 
 		public static void IncreaseChestPrice()

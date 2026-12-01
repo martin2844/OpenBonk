@@ -167,7 +167,7 @@ final class LauncherContentImporter {
                 }
             }
             if ((bonuses == null || bonuses.length() == 0) && !attackHook && !hitHook && !beforeDamageHook && !tickHook && !killHook) throw new IOException("item needs bonuses or an active hook");
-        } else if (weapon == null || !("lightning".equals(weapon.optString("effect")) || "fireball".equals(weapon.optString("effect")) || "arrow".equals(weapon.optString("effect"))) ||
+        } else if (weapon == null || !Arrays.asList("lightning", "fireball", "arrow", "chainsaw").contains(weapon.optString("effect")) ||
             !contentId(weapon.optString("id")) ||
             (character == null && (json.optJSONObject("passive") != null || !text(weapon.optString("icon"), 120))) ||
             (character != null && (!contentId(character.optString("id")) || !text(character.optString("name"), 80) || !text(character.optString("description"), 500) ||
@@ -211,21 +211,34 @@ final class LauncherContentImporter {
             }
         }
         if (weapon != null) {
-            if (!optionalText(weapon, "icon", 120) || !optionalText(weapon, "soundClip", 120) || !optionalText(weapon, "lightningColor", 7))
+            if (!optionalText(weapon, "icon", 120) || !optionalText(weapon, "soundClip", 120) || !optionalText(weapon, "lightningColor", 7) || !optionalText(weapon, "swingColor", 7))
                 throw new IOException("invalid weapon appearance");
+            String effect = weapon.optString("effect");
+            boolean chainsaw = "chainsaw".equals(effect);
             String color = weapon.isNull("lightningColor") ? "" : weapon.optString("lightningColor", "");
+            String swing = weapon.isNull("swingColor") ? "" : weapon.optString("swingColor", "");
             String sound = weapon.isNull("soundClip") ? "" : weapon.optString("soundClip", "");
-            if ((!color.isEmpty() && (!"lightning".equals(weapon.optString("effect")) || !color.matches("#[0-9a-fA-F]{6}"))) ||
-                (!sound.isEmpty() && (character == null || !"lightning".equals(weapon.optString("effect")))))
+            if ((!color.isEmpty() && (!"lightning".equals(effect) || !color.matches("#[0-9a-fA-F]{6}"))) ||
+                (!swing.isEmpty() && (!chainsaw || !swing.matches("#[0-9a-fA-F]{6}"))) ||
+                (!sound.isEmpty() && (character == null || !("lightning".equals(effect) || chainsaw))))
                 throw new IOException("invalid weapon appearance");
+            // Chainsaw hits add Bloodmark stacks; other effects cannot declare them.
+            if ((weapon.has("bloodmarkStacks") && (!chainsaw || !strictInteger(weapon, "bloodmarkStacks", 0, 10))) ||
+                (weapon.has("bloodmarkDuration") && (!chainsaw || !strictNumber(weapon, "bloodmarkDuration", .5, 20))))
+                throw new IOException("invalid chainsaw settings");
         }
         if (passive != null) {
             JSONArray bonuses = passive.optJSONArray("perLevel");
+            JSONObject economy = passive.optJSONObject("economy");
+            // Per-level bonuses are optional when the passive sets price rules.
             if (character == null || !text(passive.optString("name"), 80) || !text(passive.optString("description"), 500) ||
-                bonuses == null || bonuses.length() == 0 || bonuses.length() > 16)
+                (passive.has("perLevel") && (bonuses == null || bonuses.length() == 0 || bonuses.length() > 16)) ||
+                (passive.has("economy") && (economy == null || !strictNumber(economy, "priceIncreaseReduction", 0, .9) ||
+                    (economy.has("ignoreCreditCardPrices") && !(economy.opt("ignoreCreditCardPrices") instanceof Boolean)))) ||
+                (bonuses == null && economy == null))
                 throw new IOException("invalid passive definition");
             Set<String> stats = new HashSet<>();
-            for (int i = 0; i < bonuses.length(); i++) {
+            for (int i = 0; bonuses != null && i < bonuses.length(); i++) {
                 JSONObject bonus = bonuses.optJSONObject(i);
                 if (bonus == null || !validItemStat(bonus.optString("stat")) || !stats.add(bonus.optString("stat")) ||
                     !number(bonus, "amount", -1, 1))

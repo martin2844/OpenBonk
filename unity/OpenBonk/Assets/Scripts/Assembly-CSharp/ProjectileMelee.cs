@@ -36,6 +36,7 @@ public class ProjectileMelee : ProjectileBase
 	protected override bool TryInit(int projectileIndex)
 	{
 		forwardOffset = weaponBase.weaponData.spawnOffset.z * WeaponUtility.GetAttackSizeMultiplier(weaponBase);
+		if (OpenBonkChainsaw.Is(weaponBase, out var chainsaw)) OpenBonkChainsaw.Dress(gameObject, chainsaw);
 		MyUpdate();
 		CheckZone(weaponBase, projectileRadius, weaponAttack.prefabHit);
 		useAudio = true;
@@ -68,6 +69,7 @@ public class ProjectileMelee : ProjectileBase
 		effectHits = new List<MeleeHit>();
 		int count = EnemyTargeting.GetEnemiesInRadiusSafe(this, transform.position, radius, out Collider[] colliders);
 		bool scheduledEffect = false;
+		OpenBonkChainsaw.Is(weaponBase, out var chainsaw);
 		for (int i = 0; i < count; i++)
 		{
 			Collider collider = colliders[i];
@@ -75,6 +77,7 @@ public class ProjectileMelee : ProjectileBase
 			Vector3 direction = (enemy.GetCenterPosition() - MyPlayer.Instance.transform.position).normalized;
 			var damage = WeaponUtility.GetDamageContainer(weaponBase, this, enemy, direction);
 			enemy.DamageFromPlayerWeapon(damage);
+			if (chainsaw != null) OpenBonkChainsaw.Hit(chainsaw, enemy, damage);
 			effectHits.Add(new MeleeHit(collider.ClosestPoint(transform.position), damage.direction));
 			if (hitEffect != null && !scheduledEffect)
 			{

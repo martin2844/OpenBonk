@@ -238,7 +238,8 @@ public class LevelupScreen : BaseEncounterWindow
 	{
 		if (numUses == 0) return 0;
 		int previousUses = numUses - 1;
-		return Mathf.RoundToInt(5f * Mathf.Pow(2f, previousUses) + 15f * previousUses);
+		// OpenBonk: a mod character's passive can shrink each increase (OpenBonkEconomy).
+		return Mathf.RoundToInt(OpenBonkEconomy.Increase(5f * Mathf.Pow(2f, previousUses) + 15f * previousUses, 0f));
 	}
 
 	private string GetMoaiText(int level)
