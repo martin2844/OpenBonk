@@ -9,6 +9,7 @@ public class AnimatedMesh : MonoBehaviour
 
 	[SerializeField] private AnimatedMeshScriptableObject AnimationSO;
 	private MeshFilter Filter;
+	private Mesh displayedMesh;
 
 	[Header("Debug")]
 	[SerializeField] private int Tick;
@@ -41,6 +42,7 @@ public class AnimatedMesh : MonoBehaviour
 		preserveLocomotionPhase = false;
 		LastTickTime = MyTime.time;
 		paused = false;
+		displayedMesh = Filter.sharedMesh;
 		DisplayFrame();
 	}
 
@@ -128,6 +130,9 @@ public class AnimatedMesh : MonoBehaviour
 		if (AnimationMeshes == null || AnimationMeshes.Count == 0) return;
 		// Float game-clock rounding must not leave an exact boundary one frame late.
 		AnimationIndex = (int)(framePosition + .00001) % AnimationMeshes.Count;
-		if (Filter.sharedMesh != AnimationMeshes[AnimationIndex]) Filter.sharedMesh = AnimationMeshes[AnimationIndex];
+		Mesh mesh = AnimationMeshes[AnimationIndex];
+		if (ReferenceEquals(displayedMesh, mesh)) return;
+		Filter.sharedMesh = mesh;
+		displayedMesh = mesh;
 	}
 }

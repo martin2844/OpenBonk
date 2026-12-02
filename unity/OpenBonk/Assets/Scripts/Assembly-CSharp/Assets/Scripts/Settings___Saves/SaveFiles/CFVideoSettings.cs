@@ -18,6 +18,8 @@ namespace Assets.Scripts.Settings___Saves.SaveFiles
 
 		public float camera_distance;
 
+		public int low_performance_mode;
+
 		public int grass_quality = 1;
 
 		public int shadow_quality = 1;

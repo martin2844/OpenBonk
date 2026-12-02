@@ -29,18 +29,19 @@ public static class EnemyGroundedPortCheck
             typeof(EnemyMovementRb).GetField("randomGroundedCheckOffset", Private).SetValue(movement, .1f);
             typeof(EnemyMovementRb).GetField("groundCheckInterval", Private).SetValue(movement, .5f);
             var check = typeof(EnemyMovementRb).GetMethod("CheckGrounded", Private);
+            void UpdateGrounded() => check.Invoke(movement, new object[] { data.isFlying });
             var item = new ItemEagleClaw(null); item.AddAmount(); var hit = new DamageContainer(1f, "check") { enemy = enemy };
             float Addition() { var modifier = new StatComponents(); item.PreAttack(hit, modifier); return modifier.additiveValue; }
-            Physics.SyncTransforms(); MyTime.time = 10f; check.Invoke(movement, null);
+            Physics.SyncTransforms(); MyTime.time = 10f; UpdateGrounded();
             Check(movement.grounded && Addition() == 0f, "floor ray and no airborne bonus");
-            actor.transform.position = Vector3.up * 4f; Physics.SyncTransforms(); MyTime.time = 10.5f; check.Invoke(movement, null);
+            actor.transform.position = Vector3.up * 4f; Physics.SyncTransforms(); MyTime.time = 10.5f; UpdateGrounded();
             Check(movement.grounded, "cached state before next check");
-            MyTime.time = 10.7f; check.Invoke(movement, null);
+            MyTime.time = 10.7f; UpdateGrounded();
             Check(!movement.grounded && Mathf.Abs(Addition() - .66f) < .0001f, "airborne ray and Eagle Claw damage bonus");
-            actor.transform.position = Vector3.up; ground.layer = 9; Physics.SyncTransforms(); MyTime.time = 11.4f; check.Invoke(movement, null);
+            actor.transform.position = Vector3.up; ground.layer = 9; Physics.SyncTransforms(); MyTime.time = 11.4f; UpdateGrounded();
             Check(!movement.grounded, "unmasked surfaces do not ground enemy");
-            ground.layer = 8; Physics.SyncTransforms(); MyTime.time = 12.1f; check.Invoke(movement, null); Check(movement.grounded, "landing refreshes grounded state");
-            data.isFlying = true; MyTime.time = 12.8f; check.Invoke(movement, null); Check(!movement.grounded, "flying enemies remain airborne over ground");
+            ground.layer = 8; Physics.SyncTransforms(); MyTime.time = 12.1f; UpdateGrounded(); Check(movement.grounded, "landing refreshes grounded state");
+            data.isFlying = true; MyTime.time = 12.8f; UpdateGrounded(); Check(!movement.grounded, "flying enemies remain airborne over ground");
             Debug.Log("EnemyGroundedPortCheck passed: floor, check cadence, airborne damage bonus, layer mask, landing and flying enemy");
         }
         finally { GameManager.Instance = prior; MyTime.time = oldTime; UnityEngine.Object.DestroyImmediate(state); UnityEngine.Object.DestroyImmediate(ground); UnityEngine.Object.DestroyImmediate(data); }

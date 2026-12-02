@@ -34,7 +34,8 @@ public static class EnemyDebuffQueuePortCheck
             Require(effect != null && effect.ticksLeft == 2, "real Echo effect setup");
             enemy.debuffs.Add(EDebuff.Echo,effect); enemy.DebuffTick();
             Require(enemy.debuffs.ContainsKey(EDebuff.Echo) && effect.ticksLeft == 1, "new effect survives its first tick");
-            enemy.debuffs.Clear();
+            enemy.DebuffTick();
+            Require(!enemy.debuffs.ContainsKey(EDebuff.Echo) && enemy.debuffsToRemove.Count == 0, "second tick expires the effect and clears its pending removal");
             enemy.enemyMovement = target.AddComponent<EnemyMovementRb>(); enemy.enemyMovement.enemy = enemy;
             var enemyData = ScriptableObject.CreateInstance<EnemyData>();
             typeof(Enemy).GetProperty("enemyData").GetSetMethod(true).Invoke(enemy, new object[] { enemyData });

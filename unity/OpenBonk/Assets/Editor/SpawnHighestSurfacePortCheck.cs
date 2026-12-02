@@ -8,6 +8,7 @@ using UnityEngine;
 
 public static class SpawnHighestSurfacePortCheck
 {
+    delegate bool SpawnSurface(Vector3 origin, int mask, bool highest, float playerY, out RaycastHit hit);
     static void Check(bool value, string message) { if (!value) throw new Exception(message); }
     static RaycastHit Hit(GameObject obj)
     {
@@ -48,6 +49,27 @@ public static class SpawnHighestSurfacePortCheck
             Check(!found && result.collider == null, "tiled-map empty hits");
             result = SpawnPositions.FindHitClosestToPlayerY(new[] { x, h, l }, out found);
             Check(found && result.collider == low.GetComponent<Collider>(), "tiled-map selects closest valid height");
+            var cast = (SpawnSurface)typeof(SpawnPositions).GetMethod("TryFindEnemySpawnSurface",
+                BindingFlags.Static | BindingFlags.NonPublic).CreateDelegate(typeof(SpawnSurface));
+            int ground = LayerMask.NameToLayer("Ground"), objects = LayerMask.NameToLayer("Object");
+            Check(ground >= 0 && objects >= 0, "required exported layers");
+            low.layer = high.layer = ignore.layer = ground;
+            high.transform.position = new Vector3(0, 10, 0);
+            ignore.transform.position = new Vector3(0, 20, 0);
+            var top = Vector3.up * 40f;
+            int mask = (1 << ground) | (1 << objects);
+            Physics.SyncTransforms();
+            Check(cast(top, mask, true, 0f, out result) && result.collider == high.GetComponent<Collider>(),
+                "spawn ray skips an ignored roof and picks the highest eligible hit");
+            Check(cast(top, mask, false, 0f, out result) && result.collider == low.GetComponent<Collider>(),
+                "tiled cast still searches past the first eligible hit");
+            low.layer = objects;
+            Physics.SyncTransforms();
+            Check(!cast(top, mask, false, 10.5f, out _),
+                "tiled cast is vetoed by a deeper Object even if earlier ground is exactly at player height");
+            Check(cast(top, mask, true, 0f, out result) && result.collider == high.GetComponent<Collider>(),
+                "a deeper Object never vetoes the procedural highest hit");
+            Check(!cast(top + Vector3.right * 100f, mask, true, 0f, out _), "empty column fails");
             Debug.Log("SpawnHighestSurfacePortCheck passed: procedural highest and tiled-map fallback and closest surface");
         }
         finally

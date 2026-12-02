@@ -241,7 +241,9 @@ namespace Assets.Scripts.Actors.Enemies
 
 		private float lastTeleportTime;
 
-		private List<AddDebuffContainer> _toAddBuffer = new List<AddDebuffContainer>();
+		private readonly List<AddDebuffContainer> _toAddBuffer = new List<AddDebuffContainer>();
+
+		private List<EnemyDebuff> debuffTickBuffer;
 
 		public Dictionary<EDebuff, EnemyDebuff> debuffs = new Dictionary<EDebuff, EnemyDebuff>();
 
@@ -790,9 +792,10 @@ namespace Assets.Scripts.Actors.Enemies
 			EnemyBehaviour.FixedUpdate(this);
 			VerifyPosition();
 			UpdateDamageFlash();
-			_toAddBuffer.Clear();
+			if (debuffsToAdd.Count == 0) return;
 			_toAddBuffer.AddRange(debuffsToAdd.Values);
 			foreach (AddDebuffContainer pending in _toAddBuffer) AddDebuffImplementation(pending);
+			_toAddBuffer.Clear();
 			debuffsToAdd.Clear();
 		}
 
@@ -844,20 +847,31 @@ namespace Assets.Scripts.Actors.Enemies
 
 		public void DebuffTick()
 		{
-			if (!gameObject.activeInHierarchy) return;
+			if (!gameObject.activeInHierarchy || debuffTickBuffer?.Count > 0) return;
 			if (debuffs.Count == 0)
 			{
 				debuffsToRemove.Clear();
 				return;
 			}
-			foreach (EnemyDebuff debuff in new List<EnemyDebuff>(debuffs.Values))
+			uint tickEnemyId = id;
+			// Damage callbacks can release this enemy while the snapshot is in use.
+			debuffTickBuffer ??= new List<EnemyDebuff>(debuffs.Count);
+			debuffTickBuffer.AddRange(debuffs.Values);
+			try
 			{
-				debuff.Tick();
-				if (!gameObject.activeInHierarchy) return;
-				if (debuff.IsDone()) debuffsToRemove.Add(debuff.GetDebuffType());
+				foreach (EnemyDebuff debuff in debuffTickBuffer)
+				{
+					debuff.Tick();
+					if (!gameObject.activeInHierarchy || id != tickEnemyId) return;
+					if (debuff.IsDone()) debuffsToRemove.Add(debuff.GetDebuffType());
+				}
+				foreach (EDebuff debuff in debuffsToRemove) RemoveDebuff(debuff, false);
+				debuffsToRemove.Clear();
 			}
-			foreach (EDebuff debuff in debuffsToRemove) RemoveDebuff(debuff, false);
-			debuffsToRemove.Clear();
+			finally
+			{
+				debuffTickBuffer.Clear();
+			}
 		}
 
 		public void QueueClearAllDebuffs()
@@ -924,11 +938,13 @@ namespace Assets.Scripts.Actors.Enemies
 
 		private void TryTeleport()
 		{
-			if (!CanMove() || nextTeleportTimeCheck > MyTime.time || state == EEnemyState.Teleporting) return;
+			// Most ticks are inside the cooldown; skip the rigidbody and inventory reads on those ticks.
+			if (nextTeleportTimeCheck > MyTime.time || !CanMove()) return;
 			nextTeleportTimeCheck = MyTime.time + teleportCheckInterval;
 			if (GameManager.Instance.isCrypt || enemyData.teleportCooldown <= 0f || state != EEnemyState.Default ||
 				enemyMovement.distanceToTarget < startTeleportThresholdDistance || MyTime.time < lastTeleportTime + enemyData.teleportCooldown) return;
-			Vector3 candidate = target.position + (target.position - transform.position);
+			Vector3 targetPosition = target.position;
+			Vector3 candidate = targetPosition + (targetPosition - transform.position);
 			if (candidate.x > MapInfo.mapBoundsUpper.x) candidate.x = MapInfo.mapBoundsUpper.x - 1f;
 			else if (candidate.x < MapInfo.mapBoundsLower.x) candidate.x = MapInfo.mapBoundsLower.x + 1f;
 			if (candidate.z > MapInfo.mapBoundsUpper.z) candidate.z = MapInfo.mapBoundsUpper.z - 1f;

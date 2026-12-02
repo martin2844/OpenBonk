@@ -61,7 +61,7 @@ public sealed class AndroidGameplayBootstrap : MonoBehaviour
 
     private void Start()
     {
-        Application.targetFrameRate = 60;
+        Application.targetFrameRate = AndroidPerformanceSettings.LowPerformanceMode ? 30 : 60;
         RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Flat;
         RenderSettings.ambientLight = selectedStageData != null ? selectedStageData.ambienceColor : new Color(0.35f, 0.38f, 0.32f);
         var sun = new GameObject("Android Arena Sun").AddComponent<Light>();

@@ -91,6 +91,7 @@ public class GrassChunkManager : MonoBehaviour
 		if (chunkSize <= 0) return;
 		Vector2Int chunk = GetPlayerChunk();
 		if (chunk != currentChunk) { currentChunk = chunk; UpdateChunks(); }
+		if (AndroidPerformanceSettings.LowPerformanceMode) return;
 		RenderGrass();
 		if (grassMaterial != null)
 		{
@@ -135,14 +136,20 @@ public class GrassChunkManager : MonoBehaviour
 	private void RebuildGrassBuffer()
 	{
 		allGrassDataList.Clear();
+		fallbackDirty = true;
+		ClearFallbackMeshes();
+		if (allGrassBuffer != null) { allGrassBuffer.Release(); allGrassBuffer = null; }
+		// Keep the placement cache and its random draws independent of display mode.
+		if (AndroidPerformanceSettings.LowPerformanceMode)
+		{
+			fallbackMatrices = System.Array.Empty<Matrix4x4>();
+			return;
+		}
 		foreach (var chunk in precomputedGrassPositions.Values)
 			foreach (var grass in chunk)
 				allGrassDataList.Add(new GrassData { transform = Matrix4x4.TRS(grass.position, Quaternion.Euler(0f, grass.rotationY, 0f), Vector3.one) });
 		fallbackMatrices = new Matrix4x4[allGrassDataList.Count];
 		for (int i = 0; i < fallbackMatrices.Length; i++) fallbackMatrices[i] = allGrassDataList[i].transform;
-		fallbackDirty = true;
-		ClearFallbackMeshes();
-		if (allGrassBuffer != null) { allGrassBuffer.Release(); allGrassBuffer = null; }
 		if (allGrassDataList.Count == 0 || grassMesh == null || !SystemInfo.supportsComputeShaders || !SystemInfo.supportsInstancing) return;
 		allGrassBuffer = new ComputeBuffer(allGrassDataList.Count, 64);
 		allGrassBuffer.SetData(allGrassDataList);
@@ -278,6 +285,7 @@ public class GrassChunkManager : MonoBehaviour
 	private void OnSettingUpdated(string setting, object oldValue, object newValue)
 	{
 		if (setting == "grass_quality" && newValue is int quality) UpdateGrassQuality(quality);
+		if (setting == "low_performance_mode" && !Equals(oldValue, newValue)) RebuildGrassBuffer();
 	}
 
 	private void OnDestroy()

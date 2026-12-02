@@ -1,4 +1,3 @@
-using System.Collections.Generic;
 using Assets.Scripts.Actors.Player;
 using Assets.Scripts._Data.MapsAndStages;
 using Assets.Scripts.Managers;
@@ -23,10 +22,6 @@ namespace Assets.Scripts.Game.Spawning
 		private static float maxX;
 
 		private static float maxZ;
-
-		private static List<RaycastHit> myRaycastAllBuffer;
-
-		private static RaycastHit[] myRaycastAllArrayBuffer;
 
 		private static string layerNoSpawnArea;
 
@@ -102,6 +97,10 @@ namespace Assets.Scripts.Game.Spawning
 				biasDirection.Normalize();
 			}
 			playerDirectionBias = Mathf.Clamp(playerDirectionBias, 0f, 0.96f);
+			if (attempts <= 0) return INVALID_POS;
+			bool useHighestSurface = MapController.currentMap.mapType == EMapType.ProceduralMesh || MapController.IsFinalBossStage();
+			float playerY = useHighestSurface ? 0f : MyPlayer.Instance.transform.position.y;
+			int groundAndObjects = GameManager.Instance.whatIsGroundAndObjects;
 			for (int i = 0; i < attempts; i++)
 			{
 				Vector3 direction = SampleBiasedDirection(biasDirection, playerDirectionBias);
@@ -110,28 +109,44 @@ namespace Assets.Scripts.Game.Spawning
 				Vector3 candidate = predicted + direction * Random.Range(minDistance, maxSpawnDistance) + Vector3.up * 999f;
 				candidate.x = Mathf.Clamp(candidate.x, minX, maxX);
 				candidate.z = Mathf.Clamp(candidate.z, minZ, maxZ);
-				RaycastHit[] hits = MyRaycastAll(candidate, Vector3.down, GameManager.Instance.whatIsGroundAndObjects, 9999f, 10);
-				RaycastHit hit = FindHitClosestToPlayerY(hits, out bool found, false);
-				if (found) return hit.point;
+				if (TryFindEnemySpawnSurface(candidate, groundAndObjects, useHighestSurface, playerY, out RaycastHit hit))
+					return hit.point;
 			}
 			return INVALID_POS;
 		}
 
-		private static RaycastHit[] MyRaycastAll(Vector3 origin, Vector3 dir, int layerMask, float maxDistance = 9999f, int maxHits = 10)
+		internal static bool TryFindEnemySpawnSurface(Vector3 origin, int layerMask, bool useHighestSurface, float playerY, out RaycastHit selected)
 		{
-			if (myRaycastAllBuffer == null) myRaycastAllBuffer = new List<RaycastHit>();
-			myRaycastAllBuffer.Clear();
+			const float maxDistance = 9999f;
+			const int maxHits = 10;
+			selected = default;
+			bool found = false;
+			float closest = float.PositiveInfinity;
 			float traveled = 0f;
-			while (Physics.Raycast(origin, dir, out RaycastHit hit, maxDistance - traveled, layerMask))
+			int objectLayer = useHighestSurface ? -1 : LayerMask.NameToLayer("Object");
+			for (int i = 0; i < maxHits &&
+				Physics.Raycast(origin, Vector3.down, out RaycastHit hit, maxDistance - traveled, layerMask); i++)
 			{
-				myRaycastAllBuffer.Add(hit);
-				if (myRaycastAllBuffer.Count >= maxHits) break;
-				origin = hit.point + dir * 0.01f;
+				Collider collider = hit.collider;
+				if (!collider.CompareTag("Ignore") && !collider.CompareTag("CameraIgnore"))
+				{
+					// The ray advances downwards. The first valid hit is the highest.
+					if (useHighestSurface) { selected = hit; return true; }
+					// A tiled map vetoes this column if any eligible hit is an object,
+					// including when a closer ground surface was found earlier.
+					if (collider.gameObject.layer == objectLayer)
+					{
+						selected = default;
+						return false;
+					}
+					float distance = Mathf.Abs(hit.point.y - playerY);
+					if (distance < closest) { closest = distance; selected = hit; found = true; }
+				}
+				origin = hit.point + Vector3.down * 0.01f;
 				traveled += hit.distance;
 				if (traveled >= maxDistance) break;
 			}
-			myRaycastAllArrayBuffer = myRaycastAllBuffer.ToArray();
-			return myRaycastAllArrayBuffer;
+			return found;
 		}
 
 		public static Vector3 GetEnemySpawnPositionAroundPoint(Vector3 pos, float minRadius, float maxRadius, int attempts = 50, bool onlyGround = false, float fromHeight = 999f)

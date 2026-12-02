@@ -359,6 +359,11 @@ public class EffectManager : MonoBehaviour
 	public void NewDamageNumbers(DamageContainer dc, Enemy enemy)
 	{
 		if (SaveManager.Instance == null || SaveManager.Instance.config == null || SaveManager.Instance.config.cfVisualsSettings.damage_numbers == 0) return;
+		if (AndroidPerformanceSettings.LowPerformanceMode && !dc.crit && dc.damageEffect != Assets.Scripts.Game.Combat.EDamageEffect.Megacrit)
+		{
+			PoolManager.Instance.GetDamageNumber()?.SuppressDamage();
+			return;
+		}
 		PopupText(dc.damage, dc.GetColor(), enemy.transform.position + Vector3.up, 24);
 		if (dc.damageEffect == Assets.Scripts.Game.Combat.EDamageEffect.Megacrit)
 			PopupText(megaCritText, MyColorUtility.critMegaColor, enemy.transform.position + Vector3.up * 2f, 20);

@@ -139,6 +139,9 @@ public class Settings : MonoBehaviour
 				if (localized != null) { localized.StringReference = new LocalizedString("SettingsHeaders", header.header); localized.RefreshString(); }
 			}
 			FieldInfo field = fields[index];
+#if !UNITY_ANDROID || UNITY_EDITOR
+			if (field.Name == "low_performance_mode") continue;
+#endif
 			GameObject settingObject = Instantiate(GetSettingPrefab(ConfigSettingsUtility.GetSettingType(field)), contentParent);
 			var setting = settingObject.GetComponent<BetterSetting>();
 			if (setting == null) continue;

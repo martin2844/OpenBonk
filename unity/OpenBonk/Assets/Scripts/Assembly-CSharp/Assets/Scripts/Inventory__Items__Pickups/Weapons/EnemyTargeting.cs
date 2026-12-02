@@ -22,8 +22,6 @@ namespace Assets.Scripts.Inventory__Items__Pickups.Weapons
 
 		private static readonly object nullType = typeof(object);
 
-		private static readonly RaycastHit[] raycastBuffer = new RaycastHit[1];
-
 		public static void Init()
 		{
 			GameManager.A_RunStarted += Reset;
@@ -89,21 +87,27 @@ namespace Assets.Scripts.Inventory__Items__Pickups.Weapons
 		{
 			if (count == 0) return null;
 			Vector3 facing = MyPlayer.Instance.playerRenderer.transform.forward.normalized;
+			EnemyManager manager = EnemyManager.Instance;
+			int obstructionMask = useVision ? GameManager.Instance.whatIsProjectileObstruction.value : 0;
+			bool hasException = exceptObject != null;
 			float bestScore = float.NegativeInfinity;
 			Enemy best = null;
 			for (int i = 0; i < count; i++)
 			{
 				Collider collider = colliders[i];
-				if (!collider || collider.gameObject == exceptObject || !EnemyManager.Instance.GetEnemy(collider, out Enemy enemy) || enemy.IsDeadOrDyingNextFrame()) continue;
+				if (!collider || (hasException && collider.gameObject == exceptObject) ||
+					!manager.GetEnemy(collider, out Enemy enemy) || enemy.IsDeadOrDyingNextFrame()) continue;
 				Vector3 offset = enemy.GetCenterPosition() - pos;
-				if (offset.sqrMagnitude < 0.001f) continue;
-				float distance = offset.magnitude;
-				float facingScore = Mathf.Max(0f, Vector3.Dot(offset.normalized, facing));
+				float distanceSquared = offset.sqrMagnitude;
+				if (distanceSquared < 0.001f) continue;
+				float distance = Mathf.Sqrt(distanceSquared);
+				Vector3 direction = distance > Vector3.kEpsilon ? offset / distance : Vector3.zero;
+				float facingScore = Mathf.Max(0f, Vector3.Dot(direction, facing));
 				float score = 1f / (distance + 1f) + facingScore * 0.2f;
 				if (distance < 6f && facingScore < 0.2f) score += 2f;
 				if (enemy.IsBoss()) score += 0.5f;
 				if (score <= bestScore) continue;
-				if (useVision && Physics.RaycastNonAlloc(pos, offset.normalized, raycastBuffer, distance, GameManager.Instance.whatIsProjectileObstruction, QueryTriggerInteraction.Ignore) > 0) continue;
+				if (useVision && Physics.Raycast(pos, direction, distance, obstructionMask, QueryTriggerInteraction.Ignore)) continue;
 				best = enemy;
 				bestScore = score;
 			}

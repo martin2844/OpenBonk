@@ -17,6 +17,7 @@ public class DamageNumbers : MonoBehaviour
 	private float startFadeoutTime = .5f;
 
 	private bool started;
+	private bool textSuppressed;
 
 	private IEnumerator shakeRoutine;
 
@@ -43,6 +44,11 @@ public class DamageNumbers : MonoBehaviour
 
 	public void SetDamage(string text, Color color, Vector3 position, int textSize = 24)
 	{
+		if (textSuppressed)
+		{
+			damageText.enabled = true;
+			textSuppressed = false;
+		}
 		damageText.fontSize = textSize;
 		gameObject.SetActive(true);
 		speed = 8f;
@@ -58,6 +64,16 @@ public class DamageNumbers : MonoBehaviour
 		Invoke(nameof(StartFadeOut), startFadeoutTime);
 		Invoke(nameof(DestroySelf), startFadeoutTime + fadeTime);
 		started = true;
+	}
+
+	internal void SuppressDamage()
+	{
+		// Retain the same random draw and pool occupancy as a visible number.
+		_ = Random.insideUnitSphere;
+		if (!textSuppressed) damageText.enabled = false;
+		textSuppressed = true;
+		started = false;
+		Invoke(nameof(DestroySelf), startFadeoutTime + fadeTime);
 	}
 
 	private void Update()

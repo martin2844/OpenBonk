@@ -34,9 +34,12 @@ public class BetterDropdownSetting : BetterSetting
 		if (title == null) return;
 		int current = GetValue();
 #if UNITY_ANDROID && !UNITY_EDITOR
-		if (_settingName == "resolution" && (options == null || current < 0 || current >= options.Length))
+		if (_settingName == "resolution")
 		{
-			title.text = $"{UnityEngine.Screen.width}x{UnityEngine.Screen.height}";
+			var requested = AndroidPerformanceSettings.RequestedSize;
+			title.text = requested == UnityEngine.Vector2Int.zero
+				? $"{UnityEngine.Screen.width}x{UnityEngine.Screen.height}"
+				: $"{requested.x}x{requested.y}";
 			return;
 		}
 #endif

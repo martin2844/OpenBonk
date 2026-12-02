@@ -17,6 +17,7 @@ public static class AndroidControlText
     public static string Fixed => Spanish ? "Fijo" : "Fixed";
     public static string SwapMenuButtons => Spanish ? "Intercambiar A/B en menús" : "Swap A/B in menus";
     public static string TouchControls => Spanish ? "Controles táctiles" : "Touch controls";
+    public static string LowPerformanceMode => Spanish ? "Modo de rendimiento" : "Low performance mode";
     public static string Button(int number) => (Spanish ? "Botón " : "Button ") + number;
     public static string TouchAction(string action)
     {

@@ -261,6 +261,18 @@ public class CurrentSettings : MonoBehaviour
 		{
 #if UNITY_ANDROID && !UNITY_EDITOR
 			case "resolution": UpdateResolution((int)value, (int)oldValue); break;
+			case "low_performance_mode":
+				if (!Equals(oldValue, value))
+				{
+					var video = SaveManager.Instance.config.cfVideoSettings;
+					UpdateResolution(video.resolution, video.resolution);
+					UpdateMaxFps((int)video.fps_limit);
+					UpdateShadowQuality(video.shadow_quality);
+					UpdateAntiAliasing(video.anti_aliasing);
+					UpdateSoftParticles(video.soft_particles);
+					SaveManager.Instance.SaveConfig();
+				}
+				break;
 #endif
 			case "language": UpdateLanguage((int)value); break;
 			case "skip_chest_animation": UpdateSkipChestAnimation((int)value); break;
@@ -319,13 +331,11 @@ public class CurrentSettings : MonoBehaviour
 	private void UpdateResolution(int index, int oldValue)
 	{
 #if UNITY_ANDROID && !UNITY_EDITOR
-		if (AndroidPerformanceSettings.OverrideActive) return;
 		var modes = ConfigSettingsUtility.GetMyResolutions();
-		if (index < 0 || index >= modes.Length) return;
-		var mode = modes[index];
-		if (mode.width <= 0 || mode.height <= 0) return;
-		Screen.SetResolution(mode.width, mode.height, Screen.fullScreenMode);
-		A_ResolutionChanged?.Invoke(index);
+		Vector2Int normalSize = index >= 0 && index < modes.Length
+			? new Vector2Int(modes[index].width, modes[index].height) : Vector2Int.zero;
+		if (AndroidPerformanceSettings.ApplyResolution(normalSize, AndroidPerformanceSettings.LowPerformanceMode))
+			A_ResolutionChanged?.Invoke(index);
 #endif
 	}
 
@@ -383,11 +393,12 @@ public class CurrentSettings : MonoBehaviour
 
 	private void UpdateMaxFps(int i)
 	{
-		Application.targetFrameRate = i;
+		Application.targetFrameRate = AndroidPerformanceSettings.LowPerformanceMode && (i <= 0 || i > 30) ? 30 : i;
 	}
 
 	private void UpdateShadowQuality(int i)
 	{
+		if (AndroidPerformanceSettings.LowPerformanceMode) i = 0;
 		QualitySettings.shadows = (UnityEngine.ShadowQuality)i;
 		QualitySettings.shadowCascades = i * 2;
 	}
@@ -405,12 +416,12 @@ public class CurrentSettings : MonoBehaviour
 
 	private void UpdateAntiAliasing(int i)
 	{
-		QualitySettings.antiAliasing = i == 0 ? 0 : (int)Mathf.Pow(2f, i);
+		QualitySettings.antiAliasing = i == 0 || AndroidPerformanceSettings.LowPerformanceMode ? 0 : (int)Mathf.Pow(2f, i);
 	}
 
 	private void UpdateSoftParticles(int b)
 	{
-		QualitySettings.softParticles = b == 1;
+		QualitySettings.softParticles = b == 1 && !AndroidPerformanceSettings.LowPerformanceMode;
 	}
 
 	public void UpdateMixerVolume(float f, string groupVolumeName)

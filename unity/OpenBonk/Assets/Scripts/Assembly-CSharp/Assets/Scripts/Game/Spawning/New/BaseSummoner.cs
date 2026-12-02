@@ -142,22 +142,22 @@ namespace Assets.Scripts.Game.Spawning.New
 
 		protected EnemyCard GetRandomCard(bool useWeights)
 		{
-			var affordable = new List<EnemyCard>();
-			foreach (EnemyCard card in isWaveMode ? waveModeCards : cards)
-				if (credits >= card.cost) affordable.Add(card);
-			if (affordable.Count == 0) return null;
-			if (!useWeights)
-			{
-				EnemyCard mostExpensive = affordable[0];
-				foreach (EnemyCard card in affordable) if (card.cost > mostExpensive.cost) mostExpensive = card;
-				return mostExpensive;
-			}
+			var pool = isWaveMode ? waveModeCards : cards;
+			float budget = credits;
 			float total = 0f;
-			foreach (EnemyCard card in affordable) total += card.weight;
+			EnemyCard affordable = null;
+			foreach (EnemyCard card in pool)
+			{
+				if (!(budget >= card.cost)) continue;
+				if (affordable == null || (!useWeights && card.cost > affordable.cost)) affordable = card;
+				if (useWeights) total += card.weight;
+			}
+			if (!useWeights || affordable == null) return affordable;
 			float choice = (float)MyRandom.random.NextDouble() * total;
 			float cumulative = 0f;
-			foreach (EnemyCard card in affordable)
+			foreach (EnemyCard card in pool)
 			{
+				if (!(budget >= card.cost)) continue;
 				cumulative += card.weight;
 				if (cumulative > choice) return card;
 			}

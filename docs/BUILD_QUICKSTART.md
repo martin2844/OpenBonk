@@ -231,7 +231,7 @@ The check flags workspace binary files that differ from or have no corresponding
 ## Android startup permissions
 
 The split launcher build callback adds
-`unityplayer.SkipPermissionsDialog=true` to `UnityPlayerGameActivity`. Keep this
+`unityplayer.SkipPermissionsDialog=true` to `OpenBonkGameActivity`. Keep this
 metadata when reusing a Gradle project. It prevents Unity's automatic storage
 permission request from pausing the game during accessibility initialization;
 on Android 15 this can deadlock the UI and Unity threads before graphics starts.
@@ -257,14 +257,17 @@ python3 tools/refresh-preserved-runtime.py \
   unity/OpenBonk/Assets --dry-run
 ```
 
-Remove `--dry-run` to apply the refresh. It synchronizes only
+Remove `--dry-run` to apply the refresh. It synchronizes
 `Il2CppOutputProject`, the matching `global-metadata.dat`,
-`RuntimeInitializeOnLoads.json` and `ScriptingAssemblies.json`, and these six
-launcher implementations: `LauncherContentImporter`, `LauncherModImporter`,
-`LauncherModIntegrity`, `LauncherOnlineUi`, `LauncherTransferState` and
-`SplitDataLauncher`. The new `LauncherTransferState` helper is added when absent
-from an older preserved project. Then run the existing Gradle
-build and signing steps for that project.
+`RuntimeInitializeOnLoads.json` and `ScriptingAssemblies.json`. It also copies
+the checkout's launcher Java sources and Steam dependency notices, and updates
+the preserved Gradle and manifest configuration as needed.
+
+Run `:unityLibrary:BuildIl2CppTask` before `:launcher:assembleRelease`, using
+the preserved project's Gradle setup, then sign the APK. Some preserved projects
+do not make assembly depend on the IL2CPP task. Running only
+`:launcher:assembleRelease` can package the old `libil2cpp.so` with the new
+metadata and crash at startup.
 
 After synchronizing, the helper applies the IL2CPP runtime patches in
 `unity/il2cpp-patches` to the preserved copy, so `BuildIl2CppTask` compiles

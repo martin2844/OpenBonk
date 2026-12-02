@@ -3,7 +3,7 @@
 
 The preserved launcher must already have a generated SplitExpectedData SHA256.
 The refreshed IL2CPP runtime gets the source patches in unity/il2cpp-patches.
-The project also gets the Steam sign-in build setup (PROJECT_EDITS) once.
+PROJECT_EDITS brings the preserved launcher build setup up to date.
 This does not build an APK, regenerate import plans, or update version numbers.
 """
 import argparse
@@ -39,8 +39,8 @@ IL2CPP_PATCH_POINTS = (
 # Steam sign-in (JavaSteam): its libraries, a newer R8 because the D8 in the
 # Android Gradle Plugin 7.3.1 that Unity uses cannot dex them, the background
 # job that uploads Steam Cloud progress, and the libraries' license notices.
-# Each edit is (file, marker that shows it is done, anchor, text inserted before
-# or after the anchor); anchors must occur exactly once.
+# Each launcher edit is (file, marker, anchor, operation, text).
+# An edit that has not been applied needs exactly one anchor.
 STEAM_DEPENDENCIES = """    // OpenBonk Steam sign-in: JavaSteam plus the runtime pieces it needs on Android.
     implementation 'in.dragonbra:javasteam:1.8.0'
     implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2'
@@ -74,6 +74,9 @@ PROJECT_EDITS = (
     ("unityLibrary/build.gradle", "in.dragonbra:javasteam", "    implementation project('ModPicker.androidlib')\n", "after", STEAM_DEPENDENCIES),
     ("build.gradle", "com.android.tools:r8:", "plugins {\n", "before", R8_BUILDSCRIPT),
     ("unityLibrary/src/main/AndroidManifest.xml", "LauncherSteamSyncJob", "  </application>\n", "before", STEAM_SYNC_SERVICE),
+    ("unityLibrary/src/main/AndroidManifest.xml", 'android:name="com.megabonk.launcher.OpenBonkGameActivity"',
+     'android:name="com.unity3d.player.UnityPlayerGameActivity"', "replace",
+     'android:name="com.megabonk.launcher.OpenBonkGameActivity"'),
     # The upload job waits for a network connection, which needs this permission.
     ("launcher/src/main/AndroidManifest.xml", "ACCESS_NETWORK_STATE",
      '  <uses-permission android:name="android.permission.INTERNET" />\n', "after", NETWORK_STATE),
@@ -115,7 +118,11 @@ def project_edits(preserved_project):
         count = content.count(anchor)
         if count != 1:
             raise ValueError(f"Project edit for {relative} needs exactly one anchor, found {count}")
-        content = content.replace(anchor, anchor + text if where == "after" else text + anchor)
+        if where == "after":
+            text = anchor + text
+        elif where == "before":
+            text += anchor
+        content = content.replace(anchor, text)
         edited[relative] = content.encode("utf-8")
     return edited
 

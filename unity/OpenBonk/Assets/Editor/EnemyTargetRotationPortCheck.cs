@@ -53,6 +53,17 @@ public static class EnemyTargetRotationPortCheck
             typeof(EnemyMovementRb).GetField("totalSuckTime", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(movement, 15f);
             movement.Suck(attractor.transform);
             if (movement.state != EnemyMovementRb.State.Normal) throw new Exception("Suction ignored maximum time");
+            data.minStayAtDistance = 5f;
+            typeof(Enemy).GetField("minStayAtDistance", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(enemy, 5f);
+            var desiredVelocity = typeof(EnemyMovementRb).GetField("desiredVelocity", BindingFlags.Instance | BindingFlags.NonPublic);
+            movement.distanceToTarget = 10f; playerBody.position = Vector3.forward * 3f;
+            movement.FindNextPosition();
+            if (Vector3.Distance((Vector3)desiredVelocity.GetValue(movement), Vector3.back * 7f) > .01f)
+                throw new Exception("Enemy did not switch to retreat on the first step inside its minimum distance");
+            playerBody.position = Vector3.forward * 10f;
+            movement.FindNextPosition();
+            if (Vector3.Distance((Vector3)desiredVelocity.GetValue(movement), Vector3.forward * 7f) > .01f)
+                throw new Exception("Enemy did not resume pursuit on the first step outside its minimum distance");
             Debug.Log("EnemyTargetRotationPortCheck passed");
         }
         finally

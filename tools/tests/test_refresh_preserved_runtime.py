@@ -49,7 +49,9 @@ class PreservedRuntimeRefreshTest(unittest.TestCase):
         self.put(self.preserved / "launcher/build.gradle", "preserved version and signing")
         self.put(self.preserved / "build.gradle", "// root\nplugins {\n    id 'x'\n}\n")
         self.put(self.preserved / "unityLibrary/build.gradle", "dependencies {\n    implementation project('ModPicker.androidlib')\n}\n")
-        self.put(self.target / "AndroidManifest.xml", "<manifest>\n  <application>\n  </application>\n</manifest>\n")
+        self.put(self.target / "AndroidManifest.xml", "<manifest>\n  <application>\n"
+                 '    <activity android:name="com.unity3d.player.UnityPlayerGameActivity" android:process=":game" />\n'
+                 "  </application>\n</manifest>\n")
         self.put(self.preserved / "launcher/src/main/AndroidManifest.xml",
                  '<manifest>\n  <uses-permission android:name="android.permission.INTERNET" />\n</manifest>\n')
         self.edited = {"build.gradle", "unityLibrary/build.gradle", "unityLibrary/src/main/AndroidManifest.xml",
@@ -108,6 +110,9 @@ class PreservedRuntimeRefreshTest(unittest.TestCase):
         self.assertIn("in.dragonbra:javasteam:1.8.0", first["unityLibrary/build.gradle"])
         self.assertTrue(first["build.gradle"].index("com.android.tools:r8:") < first["build.gradle"].index("plugins {"))
         self.assertIn("LauncherSteamSyncJob", first["unityLibrary/src/main/AndroidManifest.xml"])
+        self.assertIn('android:name="com.megabonk.launcher.OpenBonkGameActivity" android:process=":game"',
+                      first["unityLibrary/src/main/AndroidManifest.xml"])
+        self.assertNotIn("com.unity3d.player.UnityPlayerGameActivity", first["unityLibrary/src/main/AndroidManifest.xml"])
         self.assertIn("ACCESS_NETWORK_STATE", first["launcher/src/main/AndroidManifest.xml"])
         notices = list((self.target / "assets/openbonk-diagnostic/notices").glob("*.txt"))
         self.assertTrue(notices)

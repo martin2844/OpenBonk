@@ -1,6 +1,5 @@
 #if UNITY_ANDROID && !UNITY_EDITOR
 using System.Collections;
-using System.Reflection;
 using Assets.Scripts._Data.MapsAndStages;
 using Assets.Scripts.Actors.Player;
 using Assets.Scripts.Game.Other;
@@ -276,11 +275,9 @@ internal sealed class AndroidSpawnSurfaceProbe : MonoBehaviour
         high.layer = low.layer = ground;
         high.transform.position = new Vector3(10000, 10, 10000); low.transform.position = new Vector3(10000, 0, 10000);
         Physics.SyncTransforms();
-        var sampler = typeof(SpawnPositions).GetMethod("MyRaycastAll", BindingFlags.Static | BindingFlags.NonPublic);
-        var hits = (RaycastHit[])sampler.Invoke(null, new object[] { new Vector3(10000, 40, 10000), Vector3.down, 1 << ground, 100f, 10 });
-        RaycastHit chosen = SpawnPositions.FindHitClosestToPlayerY(hits, out bool found, false);
-        bool pass = hits.Length >= 2 && found && chosen.collider == high.GetComponent<Collider>();
-        Debug.Log($"Spawn surface probe {(pass ? "PASS" : "FAIL")}: map={MapController.currentMap.name}, hits={hits.Length}, selectedY={chosen.point.y:F2}, expectedY=10.50");
+        bool found = SpawnPositions.TryFindEnemySpawnSurface(new Vector3(10000, 40, 10000), 1 << ground, true, 0f, out RaycastHit chosen);
+        bool pass = found && chosen.collider == high.GetComponent<Collider>();
+        Debug.Log($"Spawn surface probe {(pass ? "PASS" : "FAIL")}: map={MapController.currentMap.name}, selectedY={chosen.point.y:F2}, expectedY=10.50");
         Destroy(high); Destroy(low);
 
         // Cover the real candidate area, then invoke the same position sampler
@@ -296,7 +293,8 @@ internal sealed class AndroidSpawnSurfaceProbe : MonoBehaviour
         for (int i = 0; i < 25; i++)
         {
             Vector3 position = SpawnPositions.GetEnemySpawnPositionBiased(null, 0f, 50, 35f);
-            var observed = (RaycastHit[])sampler.Invoke(null, new object[] { position + Vector3.up * 800f, Vector3.down, GameManager.Instance.whatIsGroundAndObjects.value, 1500f, 10 });
+            var observed = Physics.RaycastAll(position + Vector3.up * 800f, Vector3.down, 1500f,
+                GameManager.Instance.whatIsGroundAndObjects);
             float highest = float.NegativeInfinity;
             foreach (var hit in observed)
                 if (!hit.collider.CompareTag("Ignore") && !hit.collider.CompareTag("CameraIgnore")) highest = Mathf.Max(highest, hit.point.y);

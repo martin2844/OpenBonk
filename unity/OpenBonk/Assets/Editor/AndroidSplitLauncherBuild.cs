@@ -106,6 +106,7 @@ internal sealed class AndroidSplitLauncherBuild : IPostGenerateGradleAndroidProj
         foreach (XmlNode node in application.SelectNodes("activity"))
             if (node is XmlElement element && element.GetAttribute("name", android) == "com.unity3d.player.UnityPlayerGameActivity") unityActivity = element;
         if (unityActivity == null) throw new InvalidDataException("Unity GameActivity missing");
+        Set(unityActivity, "name", "com.megabonk.launcher.OpenBonkGameActivity", android);
         // Only the launcher in this app should start Unity. Exporting this
         // activity lets other apps bypass data checks and supply intent extras.
         Set(unityActivity, "exported", "false", android);

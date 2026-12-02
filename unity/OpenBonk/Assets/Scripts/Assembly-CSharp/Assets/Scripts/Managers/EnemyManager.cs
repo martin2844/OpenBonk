@@ -112,7 +112,7 @@ namespace Assets.Scripts.Managers
 
 		public void RemoveEnemy(Enemy enemy)
 		{
-			enemies.Remove(enemy.id);
+			if (!enemies.Remove(enemy.id)) return;
 			numEnemies--;
 			if (waveEnemies.ContainsKey(enemy.waveNumber)) waveEnemies[enemy.waveNumber]--;
 			if (enemy.IsStageBoss())

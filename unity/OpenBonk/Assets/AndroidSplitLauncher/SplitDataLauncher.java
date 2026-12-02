@@ -76,7 +76,7 @@ public final class SplitDataLauncher extends Activity {
     private static final String LAUNCH_ATTEMPT = "openbonk_launch_attempt";
     private static final String LAUNCH_PID = "openbonk_launch_pid";
     private static final String LAUNCH_REPORT = "openbonk_launch_report";
-    // Must match android:process of UnityPlayerGameActivity in the manifest.
+    // Must match android:process of OpenBonkGameActivity in the manifest.
     private static final String GAME_PROCESS = ":game";
     private static final java.util.concurrent.atomic.AtomicInteger LIVE_LAUNCHERS = new java.util.concurrent.atomic.AtomicInteger();
     private static final String PENDING_CONTROL = "pending_touch_mode";
@@ -122,6 +122,7 @@ public final class SplitDataLauncher extends Activity {
     private static boolean embeddedData() { return "EMBEDDED".equals(SplitExpectedData.SHA256); }
 
     public static void markGameMenuReady(Activity activity) {
+        if (activity instanceof OpenBonkGameActivity) ((OpenBonkGameActivity) activity).markMenuReady();
         long attempt = activity.getIntent().getLongExtra(LAUNCH_ATTEMPT, 0L);
         SharedPreferences prefs = activity.getSharedPreferences(LAUNCHER_PREFS, MODE_PRIVATE);
         if (attempt != 0L && attempt == prefs.getLong(LAUNCH_ATTEMPT, 0L)) {
@@ -2649,7 +2650,7 @@ public final class SplitDataLauncher extends Activity {
                 }
             }
         }
-        Intent game = new Intent(); game.setClassName(getPackageName(), "com.unity3d.player.UnityPlayerGameActivity");
+        Intent game = new Intent(this, OpenBonkGameActivity.class);
         game.putExtra("openbonk_split_launcher", true);
         String playerName = playerNameField == null ? "Player" : playerNameField.getText().toString().trim();
         if (playerName.isEmpty()) playerName = "Player";

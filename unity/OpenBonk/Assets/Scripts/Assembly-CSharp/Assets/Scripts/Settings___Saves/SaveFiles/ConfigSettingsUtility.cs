@@ -107,8 +107,11 @@ namespace Assets.Scripts.Settings___Saves.SaveFiles
 			}
 #if UNITY_ANDROID && !UNITY_EDITOR
 			// Some Android devices do not expose a mode list; retain their current display size as a selectable entry.
-			if (unique.Count == 0 && Screen.width > 0 && Screen.height > 0)
-				unique.Add(new Resolution { width = Screen.width, height = Screen.height });
+			if (unique.Count == 0 && AndroidPerformanceSettings.DefaultSize != Vector2Int.zero)
+			{
+				Vector2Int size = AndroidPerformanceSettings.DefaultSize;
+				unique.Add(new Resolution { width = size.x, height = size.y });
+			}
 #endif
 			return unique.ToArray();
 		}
@@ -159,6 +162,7 @@ namespace Assets.Scripts.Settings___Saves.SaveFiles
 		{
 			if (s == "swap_menu_ab") return AndroidControlText.SwapMenuButtons;
 			if (s == "touch_controls") return AndroidControlText.TouchControls;
+			if (s == "low_performance_mode") return AndroidControlText.LowPerformanceMode;
 			string key = CheckSettingName(s);
 			string table = cfSettings is CFGameSettings ? "SettingsGame" :
 				cfSettings is CFVideoSettings ? "SettingsVideo" :

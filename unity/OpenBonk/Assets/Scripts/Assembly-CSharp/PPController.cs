@@ -28,6 +28,11 @@ public class PPController : MonoBehaviour
 
 	private void Start()
 	{
+		ApplyVideoSettings();
+	}
+
+	private void ApplyVideoSettings()
+	{
 		var settings = SaveManager.Instance?.config?.cfVideoSettings;
 		if (settings == null) return;
 		SetBloom(settings.bloom);
@@ -37,6 +42,11 @@ public class PPController : MonoBehaviour
 
 	private void OnSettingUpdated(string name, object oldValue, object newValue)
 	{
+		if (name == "low_performance_mode")
+		{
+			if (!Equals(oldValue, newValue)) ApplyVideoSettings();
+			return;
+		}
 		if (!(newValue is int value)) return;
 		switch (name)
 		{
@@ -49,6 +59,7 @@ public class PPController : MonoBehaviour
 	public void SetBloom(int value)
 	{
 		if (bloom == null) return;
+		if (AndroidPerformanceSettings.LowPerformanceMode) value = 0;
 		switch (value)
 		{
 			case 0: bloom.enabled.value = false; break;
@@ -59,11 +70,11 @@ public class PPController : MonoBehaviour
 
 	public void SetMotionBlur(int on)
 	{
-		if (motionBlur != null) motionBlur.enabled.value = on == 1;
+		if (motionBlur != null) motionBlur.enabled.value = on == 1 && !AndroidPerformanceSettings.LowPerformanceMode;
 	}
 
 	public void SetAO(int on)
 	{
-		if (ao != null) ao.enabled.value = on == 1;
+		if (ao != null) ao.enabled.value = on == 1 && !AndroidPerformanceSettings.LowPerformanceMode;
 	}
 }

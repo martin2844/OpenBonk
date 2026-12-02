@@ -29,6 +29,10 @@ namespace Actors.Enemies
 		private Vector3 desiredVelocity;
 
 		private Quaternion desiredRotation;
+		private Quaternion lastDesiredRotation;
+		private float lastDesiredYaw;
+		private Quaternion lastBodyRotation;
+		private float lastBodyYaw;
 
 		private float knockbackResetSpeed = 2.5f;
 
@@ -189,15 +193,17 @@ namespace Actors.Enemies
 				customVolley?.Cancel();
 				customWhirlwind?.Cancel();
 			}
-			float vertical = enemy.enemyData.isFlying ? desiredVelocity.y : rb.velocity.y;
-			if (enemy.enemyData.isFlying && flyingKnockupVel > 0f)
+			var enemyData = enemy.enemyData;
+			bool flying = enemyData.isFlying;
+			float vertical = flying ? desiredVelocity.y : rb.velocity.y;
+			if (flying && flyingKnockupVel > 0f)
 			{
 				vertical += flyingKnockupVel;
 				flyingKnockupVel += Physics.gravity.y * MyTime.fixedDeltaTime;
 			}
 			float climbVelocity = TryClimbWall();
 			if (isClimbing) vertical = climbVelocity;
-			CheckGrounded();
+			CheckGrounded(flying);
 			if (knockbackVelocity != Vector3.zero)
 			{
 				knockbackVelocity = Vector3.Lerp(knockbackVelocity, Vector3.zero, MyTime.fixedDeltaTime * knockbackResetSpeed);
@@ -212,12 +218,27 @@ namespace Actors.Enemies
 				bool moving = pace > .5f;
 				enemy.animatedMesh.SelectClip(moving ? "walk" : "idle");
 				// Hovering birds must keep flapping; walking gait follows locomotion.
-				float rate = moving && !enemy.enemyData.isFlying ? Mathf.Clamp(pace / Mathf.Max(.1f, enemy.enemyData.speed), .55f, 1.8f) : 1f;
+				float rate = moving && !flying ? Mathf.Clamp(pace / Mathf.Max(.1f, enemyData.speed), .55f, 1.8f) : 1f;
 				enemy.animatedMesh.SetPlaybackSpeed(rate);
 			}
-			if ((state == State.Normal || state == State.Charmed) && canRotate &&
-				Mathf.Abs(desiredRotation.eulerAngles.y - rb.rotation.eulerAngles.y) > 8f)
-				rb.MoveRotation(Quaternion.Lerp(rb.rotation, desiredRotation, Time.deltaTime * rotationSpeed));
+			if ((state == State.Normal || state == State.Charmed) && canRotate)
+			{
+				// Reuse Euler conversions when the pose is unchanged. Read the actual body
+				// rotation each step so dashes and external rotations still take effect.
+				if (!desiredRotation.Equals(lastDesiredRotation))
+				{
+					lastDesiredRotation = desiredRotation;
+					lastDesiredYaw = desiredRotation.eulerAngles.y;
+				}
+				Quaternion rotation = rb.rotation;
+				if (!rotation.Equals(lastBodyRotation))
+				{
+					lastBodyRotation = rotation;
+					lastBodyYaw = rotation.eulerAngles.y;
+				}
+				if (Mathf.Abs(lastDesiredYaw - lastBodyYaw) > 8f)
+					rb.MoveRotation(Quaternion.Lerp(rotation, desiredRotation, Time.deltaTime * rotationSpeed));
+			}
 		}
 
 		private float TryClimbWall()
@@ -250,10 +271,10 @@ namespace Actors.Enemies
 			return isClimbing ? 8f : 0f;
 		}
 
-		private void CheckGrounded()
+		private void CheckGrounded(bool flying)
 		{
 			if (nextGroundedCheckTime > MyTime.time) return;
-			if (enemy == null || enemy.enemyData == null || enemy.enemyData.isFlying)
+			if (flying)
 			{
 				grounded = false;
 				return;
@@ -325,9 +346,9 @@ namespace Actors.Enemies
 			rb.isKinematic = false;
 		}
 
-		private void SetVelocity(Vector3 vel)
+		private void SetVelocity(Vector3 vel, bool stunned)
 		{
-			if (enemy.debuffs.ContainsKey(EDebuff.Stun)) desiredVelocity = Vector3.zero;
+			if (stunned) desiredVelocity = Vector3.zero;
 			else if (enemy.debuffs.ContainsKey(EDebuff.Freeze)) desiredVelocity = vel * DebuffIce.slowMultiplier;
 			else desiredVelocity = vel;
 			baseVelocity = desiredVelocity;
@@ -342,14 +363,19 @@ namespace Actors.Enemies
 
 		public void FindNextPosition()
 		{
+			var data = enemy.enemyData;
 			Vector3 targetPosition = GetTargetPosition();
 			distanceToTarget = Vector3.Distance(targetPosition, transform.position);
 			nextStepTime = GetNextStepTime(distanceToTarget);
 			groundCheckInterval = GetNextGroundCheckOffset(distanceToTarget);
 			float bias = distanceToTarget < 20f ? 0f : Mathf.Min(distanceToTarget * 0.4f, 50f);
-			targetPosition = GetTargetPosition() + offsetBias * bias;
+			// Ranged enemies may switch from pursuit to retreat (or back) after
+			// this step updates distanceToTarget. Keep that same-step transition.
+			if (state != State.Sucked && data.minStayAtDistance > 0f)
+				targetPosition = GetTargetPosition();
+			targetPosition += offsetBias * bias;
 			Vector3 direction;
-			if (enemy.enemyData.isFlying)
+			if (data.isFlying)
 			{
 				targetPosition += flyingOffset;
 				direction = (targetPosition + Vector3.up - rb.position).normalized;
@@ -360,11 +386,13 @@ namespace Actors.Enemies
 				direction.y = 0f;
 				direction.Normalize();
 			}
-			SetVelocity(direction * GetSpeed());
+			float speed = GetSpeed();
+			bool stunned = enemy.debuffs.ContainsKey(EDebuff.Stun);
+			SetVelocity(direction * speed, stunned);
 			Vector3 facing = targetPosition - enemy.transform.position;
 			facing.y = 0f;
 			desiredRotation = facing == Vector3.zero ? Quaternion.identity : Quaternion.LookRotation(facing);
-			canRotate = !enemy.debuffs.ContainsKey(EDebuff.Stun);
+			canRotate = !stunned;
 		}
 
 		public void SetDesiredRotation(Vector3 targetPos)
