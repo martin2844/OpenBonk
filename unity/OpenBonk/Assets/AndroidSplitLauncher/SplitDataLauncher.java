@@ -2241,13 +2241,12 @@ public final class SplitDataLauncher extends Activity {
                 String process = exit.getProcessName();
                 boolean game = process != null && process.endsWith(GAME_PROCESS);
                 if (!game) continue;
-                int pid = exit.getPid();
                 String reason = startupExitReason(exit.getReason());
                 SharedPreferences.Editor editor = prefs.edit().remove(LAUNCH_ATTEMPT).remove(LAUNCH_PID);
                 if (reason != null) {
                     String version = prefs.getString("openbonk_launch_version", "");
                     String report = startupReport(version, reason + " (Android status " + exit.getStatus() + ")",
-                        startupExitDetail(exit), pid);
+                        startupExitDetail(exit), exit, attempt);
                     if (exit.getReason() == android.app.ApplicationExitInfo.REASON_CRASH ||
                             exit.getReason() == android.app.ApplicationExitInfo.REASON_CRASH_NATIVE) {
                         // A truncated IL2CPP cache or a bad Vulkan PSO cache can
@@ -2280,14 +2279,14 @@ public final class SplitDataLauncher extends Activity {
     }
 
     private String startupReport(String version, String reason) {
-        return startupReport(version, reason, "", 0);
+        return startupReport(version, reason, "", null, 0);
     }
 
     private String startupReport(String version, String reason, String detail) {
-        return startupReport(version, reason, detail, 0);
+        return startupReport(version, reason, detail, null, 0);
     }
 
-    private String startupReport(String version, String reason, String detail, int crashedPid) {
+    private String startupReport(String version, String reason, String detail, android.app.ApplicationExitInfo exit, long attempt) {
         StringBuilder report = new StringBuilder();
         report.append("OpenBonk ").append(version).append(" (").append(versionCodeString()).append(")\n")
             .append(android.os.Build.MANUFACTURER).append(' ').append(android.os.Build.MODEL)
@@ -2299,8 +2298,13 @@ public final class SplitDataLauncher extends Activity {
             .append("Play → main menu: ").append(reason).append('\n');
         if (detail != null && !detail.isEmpty()) report.append(detail).append('\n');
         report.append("Game data: ").append(startupDataSummary()).append('\n');
-        String log = startupLogTail(crashedPid);
-        if (!log.isEmpty()) report.append("Game log tail (review before posting):\n").append(log).append('\n');
+        if (exit != null) {
+            report.append("Game process PID: ").append(exit.getPid()).append(", exited: ")
+                .append(java.time.Instant.ofEpochMilli(exit.getTimestamp())).append('\n');
+            String log = startupLogTail(exit, attempt);
+            if (log.isEmpty()) report.append("No game log matched this launch attempt.\n");
+            else report.append("Game log tail (review before posting):\n").append(log).append('\n');
+        }
         return report.toString().trim();
     }
 
@@ -2378,33 +2382,34 @@ public final class SplitDataLauncher extends Activity {
         return android.text.format.Formatter.formatShortFileSize(this, Math.max(0L, bytes));
     }
 
-    private String startupLogTail(int crashedPid) {
-        String tombstone = summarizeTombstone(readNewestTombstone(2_000_000));
-        if (!tombstone.isEmpty()) return tombstone;
-        File[] roots = { getExternalFilesDir(null), getFilesDir(), getCacheDir() };
-        String[] names = { "Player.log", "Player-prev.log", "Unity/Player.log", "logs/Player.log" };
-        for (File root : roots) {
-            if (root == null) continue;
-            for (String name : names) {
-                String tail = readLogTail(new File(root, name), 2500);
-                if (!tail.isEmpty()) return tail;
-            }
+    private String startupLogTail(android.app.ApplicationExitInfo exit, long attempt) {
+        int pid = exit.getPid();
+        long exitedAt = exit.getTimestamp();
+        if (exit.getReason() == android.app.ApplicationExitInfo.REASON_CRASH_NATIVE) {
+            String tombstone = readMatchingTombstone(pid, exit.getStatus(), attempt, exitedAt);
+            if (!tombstone.isEmpty()) return summarizeTombstone(tombstone);
         }
-        return logcatTail(crashedPid);
+        return logcatTail(pid, attempt, exitedAt);
     }
 
-    private String readNewestTombstone(int maxChars) {
-        File newest = null;
+    private String readMatchingTombstone(int pid, int signal, long attempt, long exitedAt) {
+        long latest = 0;
+        String matched = "";
         for (File root : new File[] { getExternalFilesDir(null), getFilesDir() }) {
             if (root == null) continue;
             File[] files = root.listFiles((dir, name) -> name.startsWith("tombstone_"));
             if (files == null) continue;
             for (File file : files) {
-                if (!file.isFile() || file.length() <= 0) continue;
-                if (newest == null || file.lastModified() > newest.lastModified()) newest = file;
+                long modified = file.lastModified();
+                if (modified + 1000 < attempt || modified <= latest) continue;
+                String text = readLogHead(file, 2_000_000);
+                if (LauncherCrashEvidence.matchesTombstone(text, pid, signal, attempt, exitedAt)) {
+                    matched = text;
+                    latest = modified;
+                }
             }
         }
-        return readLogHead(newest, maxChars);
+        return matched;
     }
 
     // Keeps the header and backtrace, then only the memory-map entries that
@@ -2463,10 +2468,10 @@ public final class SplitDataLauncher extends Activity {
         } catch (Exception e) { return ""; }
     }
 
-    private static String logcatTail(int pid) {
+    private static String logcatTail(int pid, long attempt, long exitedAt) {
         if (pid <= 0) return "";
         try {
-            Process process = new ProcessBuilder("logcat", "-d", "-v", "threadtime", "-t", "1000", "--pid=" + pid)
+            Process process = new ProcessBuilder("logcat", "-d", "-v", "epoch", "-t", "1000", "--pid=" + pid)
                 .redirectErrorStream(true).start();
             java.io.ByteArrayOutputStream output = new java.io.ByteArrayOutputStream();
             try (InputStream input = process.getInputStream()) {
@@ -2477,35 +2482,13 @@ public final class SplitDataLauncher extends Activity {
                 }
             }
             if (process.waitFor() != 0) return "";
-            String text = new String(output.toByteArray(), StandardCharsets.UTF_8).trim();
+            String text = LauncherCrashEvidence.matchingLogcat(
+                new String(output.toByteArray(), StandardCharsets.UTF_8), pid, attempt, exitedAt);
             int firstFrame = text.indexOf("#00 pc");
             int start = firstFrame >= 0 ? Math.max(0, firstFrame - 600) : Math.max(0, text.length() - 12000);
             text = text.substring(start);
             if (text.length() > 12000) text = text.substring(0, 12000);
             return text.trim();
-        } catch (Exception e) { return ""; }
-    }
-
-    private static String readLogTail(File file, int maxChars) {
-        if (file == null || !file.isFile() || file.length() <= 0) return "";
-        try (java.io.RandomAccessFile input = new java.io.RandomAccessFile(file, "r")) {
-            long length = input.length();
-            int bytes = (int)Math.min(length, maxChars * 3L);
-            byte[] buffer = new byte[bytes];
-            input.seek(length - bytes);
-            input.readFully(buffer);
-            String text = new String(buffer, StandardCharsets.UTF_8);
-            if (bytes < length) {
-                int newline = text.indexOf('\n');
-                if (newline >= 0) text = text.substring(newline + 1);
-            }
-            text = text.replace('\0', ' ').trim();
-            if (text.length() > maxChars) {
-                int start = text.length() - maxChars;
-                int newline = text.indexOf('\n', start);
-                text = (newline >= 0 ? text.substring(newline + 1) : text.substring(start)).trim();
-            }
-            return text;
         } catch (Exception e) { return ""; }
     }
 
