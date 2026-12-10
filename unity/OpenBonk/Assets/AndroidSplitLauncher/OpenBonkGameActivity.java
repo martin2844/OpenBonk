@@ -85,6 +85,11 @@ public final class OpenBonkGameActivity extends UnityPlayerGameActivity {
                     if (code == KeyEvent.KEYCODE_DPAD_DOWN) dpadDown = down;
                 }
             }
+            // The focused game surface can consume key-up before Activity sees it.
+            // Deliver both edges directly to GameActivity's native input callbacks,
+            // exactly once, so Unity gameplay and menu bindings cannot stay held.
+            if (event.getAction() == KeyEvent.ACTION_DOWN) return super.onKeyDown(code, event);
+            if (event.getAction() == KeyEvent.ACTION_UP) return super.onKeyUp(code, event);
         }
         return super.dispatchKeyEvent(event);
     }

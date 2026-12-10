@@ -51,7 +51,7 @@ import android.content.pm.PackageManager; import android.hardware.input.InputMan
 public class UnityPlayerGameActivity {
  public static final String INPUT_SERVICE="input";
  public InputEnabledSurfaceView mSurfaceView; public InputManager manager=new InputManager();
- public boolean focus=true; public int motions,keys;
+ public boolean focus=true; public int motions,keys,keyDowns,keyUps,viewKeys;
  protected void onCreate(Bundle b){mSurfaceView=createSurfaceView();mSurfaceView.setOnCapturedPointerListener((v,e)->true);}
  protected void onPause(){} protected void onDestroy(){}
  protected String updateUnityCommandLineArguments(String s){return s;}
@@ -61,7 +61,13 @@ public class UnityPlayerGameActivity {
  public boolean isFinishing(){return false;} public boolean isDestroyed(){return false;}
  public void onWindowFocusChanged(boolean b){focus=b;}
  public boolean dispatchGenericMotionEvent(MotionEvent e){motions++;return false;}
- public boolean dispatchKeyEvent(KeyEvent e){keys++;return false;}
+ public boolean dispatchKeyEvent(KeyEvent e){
+  viewKeys++;
+  if(mSurfaceView.focused && e.getAction()==KeyEvent.ACTION_UP)return true;
+  return e.getAction()==KeyEvent.ACTION_DOWN?onKeyDown(e.getKeyCode(),e):onKeyUp(e.getKeyCode(),e);
+ }
+ public boolean onKeyDown(int code,KeyEvent e){keys++;keyDowns++;return true;}
+ public boolean onKeyUp(int code,KeyEvent e){keys++;keyUps++;return true;}
  public static class InputEnabledSurfaceView {
   public int requests,releases; public boolean captured,focused,focusable;
   public void setFocusableInTouchMode(boolean value){focusable=value;}
@@ -121,6 +127,13 @@ public class InputCheck {
   k.repeat=1;a.dispatchKeyEvent(k);check(a.getOpenBonkControllerButtons()==0,"auto-repeat cannot restart held button after focus loss");k.repeat=0;
   a.dispatchKeyEvent(k);a.onPause();check(a.getOpenBonkControllerButtons()==0,"pause clears native buttons");
   a.dispatchKeyEvent(k);a.manager.listener.onInputDeviceRemoved(1);check(a.getOpenBonkControllerButtons()==0,"disconnect clears native buttons");
+  a.onWindowFocusChanged(true);a.setOpenBonkPointerCapture(true);
+  int downs=a.keyDowns,ups=a.keyUps,views=a.viewKeys;
+  for(int n=0;n<3;n++){k.action=KeyEvent.ACTION_DOWN;a.dispatchKeyEvent(k);k.action=KeyEvent.ACTION_UP;a.dispatchKeyEvent(k);}
+  check(a.keyDowns-downs==3 && a.keyUps-ups==3,"focused surface forwards every controller edge exactly once");
+  check(a.viewKeys==views,"controller releases bypass consuming view dispatch");
+  k.source=0x101;k.code=62;k.action=KeyEvent.ACTION_DOWN;a.dispatchKeyEvent(k);
+  check(a.viewKeys==views+1,"ordinary keyboard dispatch unchanged");
   System.out.println("Android input lifecycle: "+checks+" checks passed");
  }
 }'''
