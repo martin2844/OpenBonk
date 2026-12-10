@@ -38,7 +38,7 @@ were exercised. Device testing exposed and fixed a surface-focus problem that
 prevented captured mouse events from reaching Unity. This is not a substitute
 for Retroid Pocket 4 or Samsung DeX testing; those reports remain open.
 
-## Launcher tap / hold rules (development build)
+## Launcher tap / hold rules (0.1.42-beta)
 
 In **Launcher → Controls → Controller tap / hold**, enable custom button rules
 and choose A, B, X, Y, LB, RB, LT or RT. Each button has its own **Use custom

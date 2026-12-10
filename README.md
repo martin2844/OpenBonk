@@ -104,7 +104,7 @@ anything. If a step fails, explain what happened and help me troubleshoot.
 
 ## Touch controls
 
-For physical inputs, see [controller configuration and mouse controls](docs/CONTROLLER_AND_MOUSE.md).
+For physical inputs, see [controller configuration and mouse controls](docs/CONTROLLER_AND_MOUSE.md). Since 0.1.42-beta, **Launcher → Controls → Controller tap / hold** also supports separate normal/hold actions and configurable turbo timing. Custom rules are off by default.
 If Android rejects the APK, see [installation errors / paquete no válido](docs/INSTALL_ERRORS.md).
 
 The beta includes an in-game layout editor with individual visibility and opacity, grid snapping, saved profiles and optional auto-run. Tap **Edit** at the bottom of the game screen to open it, then tap **Done** to return to play. See the [touch controls guide](docs/TOUCH_CONTROLS.md).

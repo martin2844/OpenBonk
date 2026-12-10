@@ -93,3 +93,30 @@ This is an unreleased fix, tested with virtual HID input rather than the
 reporters' physical controllers. The diagnostic APK auto-starts a test run and
 is not a public release artifact. The normal installed package and saves were
 not replaced.
+
+## 0.1.42 public release verification
+
+The controller fix above is included in `v0.1.42-beta` (version code 44), together
+with opt-in launcher tap/hold rules. The isolated test APK described above was
+not published.
+
+- All 89 targeted checks pass: 40 Android event/lifecycle assertions, 29
+  controller timing assertions, and 20 launcher configuration assertions.
+- Fresh ARM64 IL2CPP public build, signed with the existing release certificate.
+  No controller diagnostic auto-start probe is present. Existing APK assets
+  match 0.1.41 except managed metadata and regenerated Android baseline profiles.
+- Installed the exact signed release APK over 0.1.41 on the Xiaomi Redmi 12C.
+  All 12 save files and 20 mod files matched their pre-upgrade copies byte for
+  byte before launching the game.
+- The launcher displays 0.1.42-beta and the controller rule settings. Existing
+  game data is reused; the version-44 OBB has the expected unchanged SHA-256
+  `5e57197c6ed213095b3dc66fb518b9d1cfd6318d8961baed50a7a187383e445d`.
+- The public APK reaches the main menu and gameplay. With custom rules disabled,
+  virtual controller A/B navigate menus, Start pauses, A resumes, and another
+  Start press pauses again. No fatal or managed/JNI exceptions were found in
+  the captured game-process log.
+
+Public `OpenBonk.apk`: 64,972,516 bytes. SHA-256:
+`09286a3c8899835e868393bb6456e5d018a4a3f22e2cee701966fda24842ae6f`.
+Physical controller coverage remains limited to the hardware actually tested;
+reporter confirmation on #71/#72 is still requested.
