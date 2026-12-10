@@ -32,7 +32,8 @@ public static class AndroidNativeInput
 	internal static float CombineMoveAxis(float keyboard, float stick) => Mathf.Abs(keyboard) >= Mathf.Abs(stick) ? keyboard : stick;
 	private static Vector2 MoveStick()
 	{
-		return ApplyMoveStickDeadZone(new Vector2(Input.GetAxisRaw("NativeStickMoveHorizontal"), Input.GetAxisRaw("NativeStickMoveVertical")));
+		var legacy = ApplyMoveStickDeadZone(new Vector2(Input.GetAxisRaw("NativeStickMoveHorizontal"), Input.GetAxisRaw("NativeStickMoveVertical")));
+		return new Vector2(CombineMoveAxis(legacy.x, AndroidDeviceInput.Move.x), CombineMoveAxis(legacy.y, AndroidDeviceInput.Move.y));
 	}
 
 	internal static void RefreshChestHorizontalNavigation(bool chestOpen, bool allowAD)
@@ -75,6 +76,7 @@ public static class AndroidNativeInput
 
 	internal static void SampleTriggers()
 	{
+		AndroidDeviceInput.Sample();
 		AndroidTouchInput.Sample();
 		float left = Input.GetAxisRaw("NativeAimTrigger"), right = Input.GetAxisRaw("NativeMapTrigger");
 		SampleAction(aimTrigger, "Aim", left, right);
@@ -200,7 +202,7 @@ public static class AndroidNativeInput
 		}
 		if (Matches(action, "Aim"))
 		{
-			return keyQuery(KeyCode.Mouse1) || Gamepad(action, joystickQuery, KeyCode.JoystickButton3, KeyCode.JoystickButton6);
+			return (AndroidDeviceInput.MouseCaptured ? AndroidDeviceInput.MouseAim : keyQuery(KeyCode.Mouse1)) || Gamepad(action, joystickQuery, KeyCode.JoystickButton3, KeyCode.JoystickButton6);
 		}
 		if (Matches(action, "Ability"))
 		{

@@ -1,0 +1,126 @@
+#!/usr/bin/env python3
+"""Exercise the real game activity with JVM Android/Unity fakes (no device required).
+
+Set OPENBONK_JAVAC and OPENBONK_JAVA if javac/java are not on PATH.
+This verifies event routing/state/lifecycle, not Android platform behavior.
+"""
+import os
+from pathlib import Path
+import subprocess
+import tempfile
+
+ROOT = Path(__file__).resolve().parents[2]
+STUBS = {
+'android/content/pm/PackageManager.java': '''package android.content.pm;
+public class PackageManager { public static final String FEATURE_VULKAN_HARDWARE_VERSION="vulkan"; public boolean hasSystemFeature(String s){return false;} }''',
+'android/os/Build.java': '''package android.os; public class Build { public static String MANUFACTURER="test", DEVICE="test"; public static class VERSION { public static int SDK_INT=35; } }''',
+'android/os/Bundle.java': 'package android.os; public class Bundle {}',
+'android/util/Log.java': 'package android.util; public class Log { public static int i(String a,String b){return 0;} }',
+'android/view/accessibility/AccessibilityEvent.java': 'package android.view.accessibility; public class AccessibilityEvent { public static final int TYPE_WINDOW_CONTENT_CHANGED=1; }',
+'android/view/accessibility/AccessibilityNodeProvider.java': 'package android.view.accessibility; public class AccessibilityNodeProvider {}',
+'android/view/InputDevice.java': '''package android.view; public class InputDevice { public static final int SOURCE_JOYSTICK=0x1000010, SOURCE_GAMEPAD=0x401, SOURCE_DPAD=0x201; }''',
+'android/view/KeyEvent.java': '''package android.view;
+public class KeyEvent {
+ public static final int KEYCODE_DPAD_UP=19, KEYCODE_DPAD_DOWN=20, KEYCODE_DPAD_LEFT=21, KEYCODE_DPAD_RIGHT=22, ACTION_DOWN=0, ACTION_UP=1;
+ public int source=InputDevice.SOURCE_DPAD, code, action, id=1;
+ public boolean isFromSource(int s){return (source&s)==s;}
+ public int getKeyCode(){return code;} public int getAction(){return action;} public int getDeviceId(){return id;}
+}''',
+'android/view/MotionEvent.java': '''package android.view;
+public class MotionEvent {
+ public static final int ACTION_MOVE=2, AXIS_X=0, AXIS_Y=1, AXIS_HAT_X=15, AXIS_HAT_Y=16, BUTTON_SECONDARY=2;
+ public int source=InputDevice.SOURCE_JOYSTICK, action=ACTION_MOVE, id=1, buttons;
+ public float[] axes=new float[17]; public float x,y; public float[][] history=new float[0][];
+ public boolean isFromSource(int s){return (source&s)==s;}
+ public int getActionMasked(){return action;} public int getDeviceId(){return id;}
+ public float getAxisValue(int a){return axes[a];} public float getX(){return x;} public float getY(){return y;}
+ public int getHistorySize(){return history.length;} public float getHistoricalX(int i){return history[i][0];} public float getHistoricalY(int i){return history[i][1];}
+ public int getButtonState(){return buttons;}
+}''',
+'android/hardware/input/InputManager.java': '''package android.hardware.input;
+public class InputManager {
+ public interface InputDeviceListener { void onInputDeviceAdded(int id); void onInputDeviceChanged(int id); void onInputDeviceRemoved(int id); }
+ public InputDeviceListener listener;
+ public void registerInputDeviceListener(InputDeviceListener l,Object h){listener=l;}
+ public void unregisterInputDeviceListener(InputDeviceListener l){listener=null;}
+}''',
+'com/unity3d/player/UnityPlayerGameActivity.java': '''package com.unity3d.player;
+import android.os.Bundle; import android.view.*; import android.view.accessibility.*;
+import android.content.pm.PackageManager; import android.hardware.input.InputManager;
+public class UnityPlayerGameActivity {
+ public static final String INPUT_SERVICE="input";
+ public InputEnabledSurfaceView mSurfaceView; public InputManager manager=new InputManager();
+ public boolean focus=true; public int motions,keys;
+ protected void onCreate(Bundle b){mSurfaceView=createSurfaceView();}
+ protected void onPause(){} protected void onDestroy(){}
+ protected String updateUnityCommandLineArguments(String s){return s;}
+ protected InputEnabledSurfaceView createSurfaceView(){return new InputEnabledSurfaceView(this);}
+ public Object getSystemService(String s){return manager;} public PackageManager getPackageManager(){return new PackageManager();}
+ public void runOnUiThread(Runnable r){r.run();} public boolean hasWindowFocus(){return focus;}
+ public boolean isFinishing(){return false;} public boolean isDestroyed(){return false;}
+ public void onWindowFocusChanged(boolean b){focus=b;}
+ public boolean dispatchGenericMotionEvent(MotionEvent e){motions++;return false;}
+ public boolean dispatchKeyEvent(KeyEvent e){keys++;return false;}
+ public static class InputEnabledSurfaceView {
+  public int requests,releases; public boolean captured;
+  public InputEnabledSurfaceView(UnityPlayerGameActivity a){}
+  public void requestPointerCapture(){requests++;captured=true;onPointerCaptureChange(true);}
+  public void releasePointerCapture(){releases++;captured=false;onPointerCaptureChange(false);}
+  public void onPointerCaptureChange(boolean b){} public boolean onCapturedPointerEvent(MotionEvent e){return false;}
+  public AccessibilityNodeProvider getAccessibilityNodeProvider(){return null;}
+  public boolean dispatchHoverEvent(MotionEvent e){return false;}
+  public void sendAccessibilityEvent(int e){}
+ }
+}''',
+'com/megabonk/launcher/InputCheck.java': '''package com.megabonk.launcher;
+import android.view.*; import android.os.Bundle;
+public class InputCheck {
+ static int checks;
+ static void check(boolean b,String why){checks++;if(!b)throw new AssertionError(why);}
+ static void near(float a,float b,String why){check(Math.abs(a-b)<.0001,why);}
+ public static void main(String[] args){
+  OpenBonkGameActivity a=new OpenBonkGameActivity(); a.onCreate(new Bundle());
+  MotionEvent e=new MotionEvent(); e.axes[0]=.6f;e.axes[1]=-.8f;e.axes[15]=-1;e.axes[16]=1;
+  check(!a.dispatchGenericMotionEvent(e),"forward event to Unity");
+  float[] s=a.pollOpenBonkInput();near(s[0],.6f,"stick x");near(s[1],.8f,"stick y inverted");near(s[2],-1,"hat x");near(s[3],-1,"hat y inverted");
+  e.source=0x1002;e.axes[0]=999;a.dispatchGenericMotionEvent(e);near(a.pollOpenBonkInput()[0],.6f,"ignore touch coordinates");
+  e.source=InputDevice.SOURCE_JOYSTICK;e.axes=new float[17];a.dispatchGenericMotionEvent(e);
+  KeyEvent k=new KeyEvent();k.code=KeyEvent.KEYCODE_DPAD_UP;a.dispatchKeyEvent(k);near(a.pollOpenBonkInput()[3],1,"key dpad up");
+  k.code=KeyEvent.KEYCODE_DPAD_DOWN;a.dispatchKeyEvent(k);near(a.pollOpenBonkInput()[3],0,"opposite directions cancel");
+  k.action=KeyEvent.ACTION_UP;a.dispatchKeyEvent(k);near(a.pollOpenBonkInput()[3],1,"release opposite direction");
+  a.manager.listener.onInputDeviceRemoved(99);near(a.pollOpenBonkInput()[3],1,"unrelated device removal");
+  a.manager.listener.onInputDeviceRemoved(1);near(a.pollOpenBonkInput()[3],0,"disconnect clears input");
+  e.axes[0]=1;a.dispatchGenericMotionEvent(e);a.onWindowFocusChanged(false);near(a.pollOpenBonkInput()[0],0,"focus clears stick");
+  a.setOpenBonkPointerCapture(true);check(a.mSurfaceView.requests==0,"cannot capture unfocused");
+  a.onWindowFocusChanged(true);check(a.mSurfaceView.requests==1,"capture on regain focus");
+  a.setOpenBonkPointerCapture(true);check(a.mSurfaceView.requests==1,"avoid repeated capture requests");
+  MotionEvent mouse=new MotionEvent();mouse.x=10;mouse.y=-3;mouse.history=new float[][]{{2,1},{4,-2}};mouse.buttons=2;
+  check(a.mSurfaceView.onCapturedPointerEvent(mouse),"captured event consumed");
+  s=a.pollOpenBonkInput();near(s[4],16,"sum mouse history x");near(s[5],-4,"sum mouse history y");near(s[6],1,"capture flag");near(s[7],1,"right mouse held");
+  s=a.pollOpenBonkInput();near(s[4],0,"consume delta exactly once");near(s[7],1,"button persists between polls");
+  mouse.buttons=0;mouse.action=12;a.mSurfaceView.onCapturedPointerEvent(mouse);s=a.pollOpenBonkInput();near(s[4],0,"button event does not replay delta");near(s[7],0,"right mouse release");
+  a.setOpenBonkPointerCapture(false);near(a.pollOpenBonkInput()[6],0,"menu releases capture");
+  check(!a.mSurfaceView.onCapturedPointerEvent(mouse),"ignore captured events after release");
+  a.setOpenBonkPointerCapture(true);a.onPause();near(a.pollOpenBonkInput()[6],0,"pause releases capture");
+  a.onDestroy();check(a.manager.listener==null,"unregister device listener");
+  check(a.motions==4 && a.keys==3,"all events forwarded to Unity");
+  System.out.println("Android input lifecycle: "+checks+" checks passed");
+ }
+}'''
+}
+
+def main():
+    with tempfile.TemporaryDirectory(prefix='openbonk-input-check-') as tmp:
+        out = Path(tmp)
+        sources = []
+        for name, content in STUBS.items():
+            path = out / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(content)
+            sources.append(str(path))
+        sources.append(str(ROOT / 'unity/OpenBonk/Assets/AndroidSplitLauncher/OpenBonkGameActivity.java'))
+        subprocess.run([os.environ.get('OPENBONK_JAVAC', 'javac'), '-d', str(out), *sources], check=True)
+        subprocess.run([os.environ.get('OPENBONK_JAVA', 'java'), '-cp', str(out), 'com.megabonk.launcher.InputCheck'], check=True)
+
+if __name__ == '__main__':
+    main()

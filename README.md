@@ -104,6 +104,9 @@ anything. If a step fails, explain what happened and help me troubleshoot.
 
 ## Touch controls
 
+For physical inputs, see [controller configuration and mouse controls](docs/CONTROLLER_AND_MOUSE.md).
+If Android rejects the APK, see [installation errors / paquete no válido](docs/INSTALL_ERRORS.md).
+
 The beta includes an in-game layout editor with individual visibility and opacity, grid snapping, saved profiles and optional auto-run. Tap **Edit** at the bottom of the game screen to open it, then tap **Done** to return to play. See the [touch controls guide](docs/TOUCH_CONTROLS.md).
 
 Touch controls follow the same actions as a controller, including **Aim**, which the charged weapons use. The overlay hides while menus or reward windows are open.
