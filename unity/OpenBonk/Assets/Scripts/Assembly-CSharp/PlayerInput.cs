@@ -162,6 +162,11 @@ public class PlayerInput : MonoBehaviour
 		float mouseX = Input.GetAxis(stringMouseX);
 		float mouseY = Input.GetAxis(stringMouseY);
 #if UNITY_ANDROID && !UNITY_EDITOR
+		if (AndroidDeviceInput.MouseCaptured)
+		{
+			mouseX = AndroidDeviceInput.MouseDelta.x;
+			mouseY = AndroidDeviceInput.MouseDelta.y;
+		}
 		// Unity can expose a touchscreen drag as mouse motion as well. The
 		// touch sticks already provide look input, so do not count that drag a
 		// second time while a finger is down. A mouse still works without touch.
