@@ -51,7 +51,7 @@ public class UnityPlayerGameActivity {
  public static final String INPUT_SERVICE="input";
  public InputEnabledSurfaceView mSurfaceView; public InputManager manager=new InputManager();
  public boolean focus=true; public int motions,keys;
- protected void onCreate(Bundle b){mSurfaceView=createSurfaceView();}
+ protected void onCreate(Bundle b){mSurfaceView=createSurfaceView();mSurfaceView.setOnCapturedPointerListener((v,e)->true);}
  protected void onPause(){} protected void onDestroy(){}
  protected String updateUnityCommandLineArguments(String s){return s;}
  protected InputEnabledSurfaceView createSurfaceView(){return new InputEnabledSurfaceView(this);}
@@ -62,7 +62,13 @@ public class UnityPlayerGameActivity {
  public boolean dispatchGenericMotionEvent(MotionEvent e){motions++;return false;}
  public boolean dispatchKeyEvent(KeyEvent e){keys++;return false;}
  public static class InputEnabledSurfaceView {
-  public int requests,releases; public boolean captured;
+  public int requests,releases; public boolean captured,focused,focusable;
+  public void setFocusableInTouchMode(boolean value){focusable=value;}
+  public boolean requestFocus(){focused=focusable;return focused;}
+  public interface CaptureListener { boolean onCaptured(InputEnabledSurfaceView view,MotionEvent event); }
+  private CaptureListener captureListener;
+  public void setOnCapturedPointerListener(CaptureListener listener){captureListener=listener;}
+  public boolean dispatchCapturedPointerEvent(MotionEvent event){if(!focused)return false;return captureListener!=null && captureListener.onCaptured(this,event) || onCapturedPointerEvent(event);}
   public InputEnabledSurfaceView(UnityPlayerGameActivity a){}
   public void requestPointerCapture(){requests++;captured=true;onPointerCaptureChange(true);}
   public void releasePointerCapture(){releases++;captured=false;onPointerCaptureChange(false);}
@@ -95,12 +101,12 @@ public class InputCheck {
   a.onWindowFocusChanged(true);check(a.mSurfaceView.requests==1,"capture on regain focus");
   a.setOpenBonkPointerCapture(true);check(a.mSurfaceView.requests==1,"avoid repeated capture requests");
   MotionEvent mouse=new MotionEvent();mouse.x=10;mouse.y=-3;mouse.history=new float[][]{{2,1},{4,-2}};mouse.buttons=2;
-  check(a.mSurfaceView.onCapturedPointerEvent(mouse),"captured event consumed");
+  check(a.mSurfaceView.dispatchCapturedPointerEvent(mouse),"captured event consumed");
   s=a.pollOpenBonkInput();near(s[4],16,"sum mouse history x");near(s[5],-4,"sum mouse history y");near(s[6],1,"capture flag");near(s[7],1,"right mouse held");
   s=a.pollOpenBonkInput();near(s[4],0,"consume delta exactly once");near(s[7],1,"button persists between polls");
-  mouse.buttons=0;mouse.action=12;a.mSurfaceView.onCapturedPointerEvent(mouse);s=a.pollOpenBonkInput();near(s[4],0,"button event does not replay delta");near(s[7],0,"right mouse release");
+  mouse.buttons=0;mouse.action=12;a.mSurfaceView.dispatchCapturedPointerEvent(mouse);s=a.pollOpenBonkInput();near(s[4],0,"button event does not replay delta");near(s[7],0,"right mouse release");
   a.setOpenBonkPointerCapture(false);near(a.pollOpenBonkInput()[6],0,"menu releases capture");
-  check(!a.mSurfaceView.onCapturedPointerEvent(mouse),"ignore captured events after release");
+  check(!a.mSurfaceView.dispatchCapturedPointerEvent(mouse),"ignore captured events after release");
   a.setOpenBonkPointerCapture(true);a.onPause();near(a.pollOpenBonkInput()[6],0,"pause releases capture");
   a.onDestroy();check(a.manager.listener==null,"unregister device listener");
   check(a.motions==4 && a.keys==3,"all events forwarded to Unity");

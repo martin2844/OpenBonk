@@ -98,7 +98,15 @@ public final class OpenBonkGameActivity extends UnityPlayerGameActivity {
         boolean wanted = captureWanted && hasWindowFocus() && !isFinishing();
         if (wanted == captureRequested) return;
         captureRequested = wanted;
-        if (wanted) mSurfaceView.requestPointerCapture();
+        if (wanted) {
+            // GameActivity initially focuses its parent FrameLayout. Captured
+            // events go to the focused view, not necessarily the requesting
+            // view, so make our handler the focused recipient first.
+            mSurfaceView.setFocusableInTouchMode(true);
+            mSurfaceView.requestFocus();
+            mSurfaceView.setOnCapturedPointerListener((view, event) -> mSurfaceView.onCapturedPointerEvent(event));
+            mSurfaceView.requestPointerCapture();
+        }
         else {
             mSurfaceView.releasePointerCapture();
             synchronized (inputLock) { mouseX = mouseY = 0; mouseButtons = 0; pointerCaptured = false; }
