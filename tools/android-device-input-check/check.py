@@ -22,9 +22,10 @@ public class PackageManager { public static final String FEATURE_VULKAN_HARDWARE
 'android/view/KeyEvent.java': '''package android.view;
 public class KeyEvent {
  public static final int KEYCODE_DPAD_UP=19, KEYCODE_DPAD_DOWN=20, KEYCODE_DPAD_LEFT=21, KEYCODE_DPAD_RIGHT=22, ACTION_DOWN=0, ACTION_UP=1;
- public int source=InputDevice.SOURCE_DPAD, code, action, id=1;
+ public static final int KEYCODE_BUTTON_A=96, KEYCODE_BUTTON_B=97, KEYCODE_BUTTON_X=99, KEYCODE_BUTTON_Y=100, KEYCODE_BUTTON_L1=102, KEYCODE_BUTTON_R1=103, KEYCODE_BUTTON_L2=104, KEYCODE_BUTTON_R2=105;
+ public int source=InputDevice.SOURCE_DPAD, code, action, repeat, id=1;
  public boolean isFromSource(int s){return (source&s)==s;}
- public int getKeyCode(){return code;} public int getAction(){return action;} public int getDeviceId(){return id;}
+ public int getRepeatCount(){return repeat;} public int getKeyCode(){return code;} public int getAction(){return action;} public int getDeviceId(){return id;}
 }''',
 'android/view/MotionEvent.java': '''package android.view;
 public class MotionEvent {
@@ -86,6 +87,8 @@ public class InputCheck {
  static void near(float a,float b,String why){check(Math.abs(a-b)<.0001,why);}
  public static void main(String[] args){
   OpenBonkGameActivity a=new OpenBonkGameActivity(); a.onCreate(new Bundle());
+  int revision=a.getOpenBonkControllerRevision();a.manager.listener.onInputDeviceRemoved(99);check(a.getOpenBonkControllerRevision()!=revision,"disconnect invalidates rules even without prior axis motion");
+  revision=a.getOpenBonkControllerRevision();a.onPause();check(a.getOpenBonkControllerRevision()!=revision,"pause invalidates controller rules");
   MotionEvent e=new MotionEvent(); e.axes[0]=.6f;e.axes[1]=-.8f;e.axes[15]=-1;e.axes[16]=1;
   check(!a.dispatchGenericMotionEvent(e),"forward event to Unity");
   float[] s=a.pollOpenBonkInput();near(s[0],.6f,"stick x");near(s[1],.8f,"stick y inverted");near(s[2],-1,"hat x");near(s[3],-1,"hat y inverted");
@@ -110,6 +113,14 @@ public class InputCheck {
   a.setOpenBonkPointerCapture(true);a.onPause();near(a.pollOpenBonkInput()[6],0,"pause releases capture");
   a.onDestroy();check(a.manager.listener==null,"unregister device listener");
   check(a.motions==4 && a.keys==3,"all events forwarded to Unity");
+  a=new OpenBonkGameActivity();a.onCreate(new Bundle());
+  k.source=InputDevice.SOURCE_GAMEPAD;k.code=KeyEvent.KEYCODE_BUTTON_R1;k.action=KeyEvent.ACTION_DOWN;
+  a.dispatchKeyEvent(k);check(a.getOpenBonkControllerButtons()==32,"RB native press");
+  k.action=KeyEvent.ACTION_UP;a.dispatchKeyEvent(k);check(a.getOpenBonkControllerButtons()==0,"RB native release");
+  k.action=KeyEvent.ACTION_DOWN;a.dispatchKeyEvent(k);a.onWindowFocusChanged(false);check(a.getOpenBonkControllerButtons()==0,"focus clears native buttons");
+  k.repeat=1;a.dispatchKeyEvent(k);check(a.getOpenBonkControllerButtons()==0,"auto-repeat cannot restart held button after focus loss");k.repeat=0;
+  a.dispatchKeyEvent(k);a.onPause();check(a.getOpenBonkControllerButtons()==0,"pause clears native buttons");
+  a.dispatchKeyEvent(k);a.manager.listener.onInputDeviceRemoved(1);check(a.getOpenBonkControllerButtons()==0,"disconnect clears native buttons");
   System.out.println("Android input lifecycle: "+checks+" checks passed");
  }
 }'''

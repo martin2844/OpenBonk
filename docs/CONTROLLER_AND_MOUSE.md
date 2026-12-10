@@ -38,6 +38,67 @@ were exercised. Device testing exposed and fixed a surface-focus problem that
 prevented captured mouse events from reaching Unity. This is not a substitute
 for Retroid Pocket 4 or Samsung DeX testing; those reports remain open.
 
+## Launcher tap / hold rules (development build)
+
+In **Launcher → Controls → Controller tap / hold**, enable custom button rules
+and choose A, B, X, Y, LB, RB, LT or RT. Each button has its own **Use custom
+rule** switch. Both switches must be on; otherwise the usual in-game binding
+is used. A rule replaces only that button's gameplay binding. Menu controls
+and other buttons retain their existing behavior.
+
+Choose a normal action and a hold action independently. **Jump** and **Jump
+(Ignore Extra Jumps)** are separate choices: the latter uses the game's
+`CanBhopJump` check rather than spending an extra airborne jump. Interact,
+Slide, Aim, Map overlay, Wallrun and Quick reset are also available. Their
+existing gameplay conditions and hold/toggle settings still apply.
+
+- **Start normal action on press:** runs the normal action immediately. Turn
+  this off to emit it only when releasing a short press.
+- **Keep normal action active during a long hold:** with on-press activation,
+  lets the normal action continue alongside the hold action. Otherwise the
+  hold action replaces it once the delay expires. An already executed jump
+  cannot be undone.
+- **Hold delay:** 100–3000 ms before the hold action starts.
+- **Repeat the hold action:** alternate a press of 1–2000 ms with a released
+  gap of 20–2000 ms. With repeat off, the hold action stays held until release.
+  Timing is evaluated on game frames, with at least one frame for each phase;
+  it cannot guarantee sub-frame precision or replay missed pulses after a hitch.
+
+For an RB jump/bhop rule, use normal **Jump**, hold **Jump (Ignore Extra Jumps)**,
+a 300 ms hold delay, and repeat enabled. Adjust press duration and gap to taste.
+Choose normal-on-release if only short taps should perform the normal jump.
+
+**Save** applies the draft; **Cancel** leaves the saved rule untouched. The
+master switch can disable all rules without deleting them. Rules are stored
+in `controller-activators.json` separately from normal in-game bindings and
+reload when the game starts or regains focus. Menus, focus loss, app suspension
+and controller disconnects cancel active rules; release the button before
+activating it again. The same rules apply to connected controllers using the
+standard Android button events and Unity trigger axes; labels use Xbox names.
+Digital rules use native Android press/release state so a stale Unity button
+state cannot keep a repeat running after release.
+
+This configurator emits gameplay actions, not OS keyboard events. It does not
+import Steam layouts or emulate an arbitrary J-key binding. A future importer
+would need to translate supported Steam activators and action/key mappings,
+report unsupported behavior, and handle device-specific inputs where Android's
+standard mapping is insufficient.
+
+Developer checks: `tools/controller-activators-check/run.sh` tests the timing
+policy; `config-check.sh` tests launcher schema validation. Their required
+compiler/library paths are supplied through the environment variables named in
+the scripts. `tools/android-device-input-check/check.py` includes disconnect
+and pause invalidation checks.
+
+Device validation (2026-12-10): built with Unity 2023.2.22f1 and installed as
+`com.openbonk.controllerrulestest` on the connected iPlay 70 mini Pro. Verified
+launcher save/restart persistence, invalid timing rejection without overwriting
+saved values, short RB taps, the 300 ms hold transition, repeat/release, blocking
+in upgrade menus, release-before-reactivation, and virtual-controller removal.
+The device check used a virtual HID controller; physical Retroid/Steam layout
+compatibility is not established by this test. The pure timing, JSON schema,
+and native event/lifecycle suites pass 29, 20, and 37 checks respectively.
+
 ## Steam layouts
 
 OpenBonk does **not** import Steam Input or Droiddeck layouts. Its current

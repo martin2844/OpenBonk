@@ -269,6 +269,7 @@ public final class SplitDataLauncher extends Activity {
         inputCard.addView(controls, buttonParams());
         touchSettingsPanel = LauncherTouchPanel.create(this, es); inputCard.addView(touchSettingsPanel);
         touchSettingsPanel.setVisibility(touchMode == 1 ? View.VISIBLE : View.GONE);
+        inputCard.addView(LauncherControllerPanel.create(this, es));
         chooseProfile = new Button(this); chooseProfile.setText(es ? "Importar perfil ZIP" : "Import profile ZIP");
         chooseProfile.setEnabled(false); chooseProfile.setOnClickListener(v -> confirmProfilePicker());
         divider(dataCard, 7);

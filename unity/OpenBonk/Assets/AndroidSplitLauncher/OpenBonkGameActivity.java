@@ -18,7 +18,7 @@ public final class OpenBonkGameActivity extends UnityPlayerGameActivity {
     // UI thread writes; UnityMain reads a coherent snapshot once per frame.
     private final Object inputLock = new Object();
     private float stickX, stickY, hatX, hatY, mouseX, mouseY;
-    private int controllerId = -1, mouseButtons;
+    private int controllerId = -1, mouseButtons, controllerRevision, controllerButtons;
     private boolean dpadLeft, dpadRight, dpadUp, dpadDown, pointerCaptured;
     private boolean captureWanted, captureRequested;
     private InputManager inputManager;
@@ -36,8 +36,10 @@ public final class OpenBonkGameActivity extends UnityPlayerGameActivity {
 
     private void clearController(int id) {
         synchronized (inputLock) {
+            controllerRevision++;
             if (id != controllerId) return;
             stickX = stickY = hatX = hatY = 0;
+            controllerButtons = 0;
             dpadLeft = dpadRight = dpadUp = dpadDown = false;
             controllerId = -1;
         }
@@ -62,6 +64,16 @@ public final class OpenBonkGameActivity extends UnityPlayerGameActivity {
         if (event.isFromSource(InputDevice.SOURCE_GAMEPAD) || event.isFromSource(InputDevice.SOURCE_DPAD)
                 || event.isFromSource(InputDevice.SOURCE_JOYSTICK)) {
             int code = event.getKeyCode();
+            int button = code == KeyEvent.KEYCODE_BUTTON_A ? 0 : code == KeyEvent.KEYCODE_BUTTON_B ? 1
+                : code == KeyEvent.KEYCODE_BUTTON_X ? 2 : code == KeyEvent.KEYCODE_BUTTON_Y ? 3
+                : code == KeyEvent.KEYCODE_BUTTON_L1 ? 4 : code == KeyEvent.KEYCODE_BUTTON_R1 ? 5
+                : code == KeyEvent.KEYCODE_BUTTON_L2 ? 6 : code == KeyEvent.KEYCODE_BUTTON_R2 ? 7 : -1;
+            if (button >= 0) synchronized (inputLock) {
+                if (controllerId != -1 && controllerId != event.getDeviceId()) clearController(controllerId);
+                controllerId = event.getDeviceId();
+                if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) controllerButtons |= 1 << button;
+                else if (event.getAction() == KeyEvent.ACTION_UP) controllerButtons &= ~(1 << button);
+            }
             if (code >= KeyEvent.KEYCODE_DPAD_UP && code <= KeyEvent.KEYCODE_DPAD_RIGHT) {
                 synchronized (inputLock) {
                     if (controllerId != event.getDeviceId()) clearController(controllerId);
@@ -76,6 +88,10 @@ public final class OpenBonkGameActivity extends UnityPlayerGameActivity {
         }
         return super.dispatchKeyEvent(event);
     }
+
+    public int getOpenBonkControllerButtons() { synchronized (inputLock) { return controllerButtons; } }
+
+    public int getOpenBonkControllerRevision() { synchronized (inputLock) { return controllerRevision; } }
 
     public float[] pollOpenBonkInput() {
         synchronized (inputLock) {

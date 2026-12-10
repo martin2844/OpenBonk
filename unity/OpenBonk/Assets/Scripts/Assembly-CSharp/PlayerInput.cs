@@ -96,7 +96,8 @@ public class PlayerInput : MonoBehaviour
 			moveVertical = -moveVertical;
 		}
 #if UNITY_ANDROID && !UNITY_EDITOR
-		if (AndroidNativeInput.PhysicalJumpDown)
+		if (AndroidNativeInput.PhysicalJumpDown ||
+			(AndroidControllerActivators.Down(MyInputManager.JumpBhop) && MyPlayer.Instance.playerMovement.CanBhopJump()))
 #else
 		if (MyInputManager.GetButtonDown(MyInputManager.Jump) ||
 			(MyInputManager.GetButtonDown(MyInputManager.JumpBhop) && MyPlayer.Instance.playerMovement.CanBhopJump()))
@@ -112,7 +113,7 @@ public class PlayerInput : MonoBehaviour
 		if (!MyPlayer.Instance.inventory.weaponInventory.HasAimableWeapon()) aiming = false;
 		else if (controls.hold_aim == 1) aiming = MyInputManager.GetButton(MyInputManager.Aim);
 		else if (MyInputManager.GetButtonDown(MyInputManager.Aim)) aiming = !aiming;
-		holdingWallrun = !hasWallrunActionBound || MyInputManager.GetButton(MyInputManager.Wallrun);
+		holdingWallrun = !(hasWallrunActionBound || AndroidControllerActivators.HasAction(MyInputManager.Wallrun)) || MyInputManager.GetButton(MyInputManager.Wallrun);
 	}
 
 	private void QueueJump()

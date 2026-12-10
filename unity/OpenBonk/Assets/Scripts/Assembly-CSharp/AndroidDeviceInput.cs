@@ -10,6 +10,8 @@ internal static class AndroidDeviceInput
     internal static Vector2 MouseDelta { get; private set; }
     internal static bool MouseCaptured { get; private set; }
     internal static bool MouseAim { get; private set; }
+    internal static int ControllerButtons { get; private set; }
+    internal static int ControllerRevision { get; private set; }
 #if UNITY_ANDROID && !UNITY_EDITOR
     private static AndroidJavaObject activity;
     private static bool unavailable;
@@ -36,6 +38,7 @@ internal static class AndroidDeviceInput
     internal static void Sample()
     {
         Move = MouseDelta = Vector2.zero;
+        ControllerButtons = 0;
         MouseCaptured = MouseAim = false;
 #if UNITY_ANDROID && !UNITY_EDITOR
         if (unavailable) return;
@@ -47,6 +50,8 @@ internal static class AndroidDeviceInput
             bool capture = WantsPointerCapture();
             activity.Call("setOpenBonkPointerCapture", capture);
             float[] state = activity.Call<float[]>("pollOpenBonkInput");
+            ControllerRevision = activity.Call<int>("getOpenBonkControllerRevision");
+            ControllerButtons = activity.Call<int>("getOpenBonkControllerButtons");
             if (state == null || state.Length != 8 || !Application.isFocused) return;
             Move = CombineMovement(new Vector2(state[0], state[1]), new Vector2(state[2], state[3]));
             MouseCaptured = capture && state[6] != 0;

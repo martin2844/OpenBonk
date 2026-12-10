@@ -70,8 +70,8 @@ public static class AndroidNativeInput
 
 	private static float BoundAnalog(string action, float left, float right)
 	{
-		if (AndroidControllerBindings.TryGet(action, out int button)) return button == 6 ? left : button == 7 ? right : 0f;
-		return Matches(action, "Aim") ? left : Matches(action, "MapOverlay") ? right : 0f;
+		if (AndroidControllerBindings.TryGet(action, out int button)) return AndroidControllerActivators.Consumes(button) ? 0f : button == 6 ? left : button == 7 ? right : 0f;
+		return Matches(action, "Aim") && !AndroidControllerActivators.Consumes(6) ? left : Matches(action, "MapOverlay") && !AndroidControllerActivators.Consumes(7) ? right : 0f;
 	}
 
 	internal static void SampleTriggers()
@@ -79,10 +79,11 @@ public static class AndroidNativeInput
 		AndroidDeviceInput.Sample();
 		AndroidTouchInput.Sample();
 		float left = Input.GetAxisRaw("NativeAimTrigger"), right = Input.GetAxisRaw("NativeMapTrigger");
+		AndroidControllerActivators.Sample(left, right);
 		SampleAction(aimTrigger, "Aim", left, right);
 		SampleAction(mapTrigger, "MapOverlay", left, right);
 		SampleAction(jumpButton, "Jump", left, right);
-		physicalJumpButton.Sample(IsButtonPressed("Jump", Input.GetKey, Input.GetKey), BoundAnalog("Jump", left, right));
+		physicalJumpButton.Sample(IsButtonPressed("Jump", Input.GetKey, Input.GetKey) || AndroidControllerActivators.Held("Jump"), BoundAnalog("Jump", left, right));
 		SampleAction(interactButton, "Interact", left, right);
 		SampleAction(slideButton, "Slide", left, right);
 		SampleAction(resetButton, "QuickReset", left, right);
@@ -95,7 +96,7 @@ public static class AndroidNativeInput
 	private static void SampleAction(TriggerState state, string action, float left, float right)
 	{
 		bool wasHeld = state.held;
-		state.Sample(IsButtonPressed(action, Input.GetKey, Input.GetKey) || AndroidTouchInput.Held(action), BoundAnalog(action, left, right));
+		state.Sample(IsButtonPressed(action, Input.GetKey, Input.GetKey) || AndroidTouchInput.Held(action) || AndroidControllerActivators.Held(action), BoundAnalog(action, left, right));
 		// Preserve a tap that began and ended between two input samples.
 		if (!wasHeld && !state.held && AndroidTouchInput.Down(action) && AndroidTouchInput.Up(action))
 			state.down = state.up = true;
@@ -238,8 +239,8 @@ public static class AndroidNativeInput
 
 	private static bool Gamepad(string action, Func<KeyCode, bool> query, params KeyCode[] defaults)
 	{
-		if (AndroidControllerBindings.TryGet(action, out int button)) return button >= 0 && query((KeyCode)((int)KeyCode.JoystickButton0 + button));
-		foreach (KeyCode key in defaults) if (query(key)) return true;
+		if (AndroidControllerBindings.TryGet(action, out int button)) return button >= 0 && !AndroidControllerActivators.Consumes(button) && query((KeyCode)((int)KeyCode.JoystickButton0 + button));
+		foreach (KeyCode key in defaults) if (!AndroidControllerActivators.Consumes((int)key - (int)KeyCode.JoystickButton0) && query(key)) return true;
 		return false;
 	}
 
@@ -272,6 +273,9 @@ internal sealed class AndroidNativeTriggerSampler : MonoBehaviour
 		DontDestroyOnLoad(go);
 		go.AddComponent<AndroidNativeTriggerSampler>();
 	}
+
+	private void OnApplicationFocus(bool focused) { if (!focused) AndroidControllerActivators.Suspend(); }
+	private void OnApplicationPause(bool paused) { if (paused) AndroidControllerActivators.Suspend(); }
 
 	private void Update()
 	{
