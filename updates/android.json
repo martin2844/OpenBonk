@@ -1,8 +1,8 @@
 {
   "schema": 1,
-  "tag": "v0.1.39-beta",
-  "version_code": 41,
-  "url": "https://github.com/martin2844/OpenBonk/releases/download/v0.1.39-beta/OpenBonk.apk",
-  "size": 65967844,
-  "sha256": "1645eb945c3db6d4783713e8a9bb51dfa3a1f106ff94f0f231d30475ba95e9e0"
+  "tag": "v0.1.40-beta",
+  "version_code": 42,
+  "url": "https://github.com/martin2844/OpenBonk/releases/download/v0.1.40-beta/OpenBonk.apk",
+  "size": 64947940,
+  "sha256": "4890d56689a264f639a29b5bf2810e330eb3f4f30ad72fbf0ecc6cdd86bd218f"
 }

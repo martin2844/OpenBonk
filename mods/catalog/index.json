@@ -2,6 +2,15 @@
   "schema": 1,
   "mods": [
     {
+      "id": "map-scanner",
+      "name": "Map Scanner",
+      "description": "Requires OpenBonk 0.1.40 or newer. Find Forest and Desert starting maps by minimum interactable counts or score. Enable in Manage mods, then open Pause > Map Scanner.",
+      "version": "1.0.0",
+      "url": "https://github.com/martin2844/OpenBonk/releases/download/v0.1.40-beta/map-scanner.zip",
+      "size": 318,
+      "sha256": "e4221524327dd18e6e00d4577626a4e350ddd7961019e06e2a20caa1e831e699"
+    },
+    {
       "id": "pikachu",
       "name": "Pikachu",
       "description": "Pikachu joins the adventure with a charged Thunderbolt that discharges blue lightning when you aim.",
