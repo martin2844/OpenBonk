@@ -170,7 +170,8 @@ public class TransitionUI : MonoBehaviour
 
 	public void StartLoadingMap(string mapName)
 	{
-		StartTransition(() => SceneManager.LoadScene(mapName), transitionTime, 0.5f);
+		bool fastSearch = mapName == "GeneratedMap" && OpenBonkMapScannerRuntime.FastSearch;
+		StartTransition(() => SceneManager.LoadScene(mapName), fastSearch ? 0f : transitionTime, fastSearch ? 0f : 0.5f);
 		A_MapTransitionStart?.Invoke();
 	}
 
@@ -194,8 +195,9 @@ public class TransitionUI : MonoBehaviour
 
 	private IEnumerator EndTransition()
 	{
-		if (overlay != null) overlay.CrossFadeAlpha(0f, fadeInTime, false);
-		yield return new WaitForSeconds(fadeInTime);
+		float duration = OpenBonkMapScannerRuntime.FastSearch ? 0f : fadeInTime;
+		if (overlay != null) overlay.CrossFadeAlpha(0f, duration, false);
+		yield return new WaitForSeconds(duration);
 		A_transitionEnd?.Invoke();
 	}
 

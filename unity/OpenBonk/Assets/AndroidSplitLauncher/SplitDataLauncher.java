@@ -159,6 +159,7 @@ public final class SplitDataLauncher extends Activity {
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
+        LauncherBundledMods.offerScanner(this);
         LIVE_LAUNCHERS.incrementAndGet();
         exportProfileId = state == null ? null : state.getString("exportProfileId");
         exportCurrentAccount = state == null ? null : state.getString("exportCurrentAccount");
@@ -1673,7 +1674,9 @@ public final class SplitDataLauncher extends Activity {
             String id = null, error = null; File file = null;
             try {
                 file = File.createTempFile("openbonk-mod-", ".zip", getCacheDir());
-                LauncherOnline.download(item, file, 128L * 1024 * 1024);
+                if ("map-scanner".equals(item.optString("id"))) {
+                    try (java.io.FileOutputStream out = new java.io.FileOutputStream(file)) { out.write(LauncherMapScannerPackage.bytes()); }
+                } else LauncherOnline.download(item, file, 128L * 1024 * 1024);
                 MOD_TRANSFER.phase(transfer, LauncherTransferState.Phase.VERIFY);
                 LauncherOnline.checkModId(file, item.getString("id"));
                 MOD_TRANSFER.phase(transfer, LauncherTransferState.Phase.INSTALL);
@@ -2635,6 +2638,10 @@ public final class SplitDataLauncher extends Activity {
         }
         Intent game = new Intent(this, OpenBonkGameActivity.class);
         game.putExtra("openbonk_split_launcher", true);
+        // Device checks are opt-in and limited to the isolated scanner test app.
+        if ("com.openbonk.mapscannertest".equals(getPackageName())
+                && getIntent().getBooleanExtra("openbonk_scanner_probe", false))
+            game.putExtra("openbonk_scanner_probe", true);
         String playerName = playerNameField == null ? "Player" : playerNameField.getText().toString().trim();
         if (playerName.isEmpty()) playerName = "Player";
         if (playerName.length() > 24) playerName = playerName.substring(0, 24);

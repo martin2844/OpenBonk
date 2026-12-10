@@ -103,7 +103,7 @@ public class SpawnPlayerPortal : MonoBehaviour
 
 	public void StartPortal()
 	{
-		if (CanSkipPortalAnimation() && SaveManager.Instance.config.cfGameSettings.skip_portal_animation == 1)
+		if (CanSkipPortalAnimation() && (OpenBonkMapScannerRuntime.FastSearch || SaveManager.Instance.config.cfGameSettings.skip_portal_animation == 1))
 		{
 			MyPlayer.Instance.Spawn(transform.position, transform.forward);
 			Vector3 direction = -transform.forward;

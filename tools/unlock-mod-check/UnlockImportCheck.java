@@ -17,6 +17,8 @@ public final class UnlockImportCheck {
         require(LauncherModHookValidation.validModHooks(new JSONObject().put("api",1).put("hook","item_lab")), "item lab hook accepted");
         require(LauncherModHookValidation.validModHooks(new JSONObject().put("api",1).put("hook","chest_tracker")), "chest tracker hook accepted");
         require(LauncherModHookValidation.validModHooks(new JSONObject().put("api",1).put("hook","minimap_zoom")), "minimap zoom accepted");
+        require(LauncherModHookValidation.validModHooks(new JSONObject().put("api",1).put("hook","map_scanner")), "map scanner accepted");
+        require(!LauncherModHookValidation.validModHooks(new JSONObject().put("api",2).put("hook","map_scanner")), "map scanner rejects API 2");
         require(LauncherModHookValidation.validModHooks(new JSONObject().put("api",1).put("hook","run_metrics")), "run metrics accepted");
         require(LauncherModHookValidation.validModHooks(new JSONObject().put("api",1).put("hook","unlimited_offer_tools")), "offer tools accepted");
         require(LauncherModHookValidation.validModHooks(new JSONObject().put("api",1).put("hook","retry_on_death")), "retry hook accepted");
@@ -110,6 +112,25 @@ public final class UnlockImportCheck {
             require(prefs.getBoolean("run-metrics", false), "run metrics enabled");
             prefs.edit().putBoolean("run-metrics", false).commit();
             require(!prefs.getBoolean("run-metrics", true), "run metrics disabled");
+            org.json.JSONArray offline = LauncherMapScannerPackage.catalog(new org.json.JSONArray());
+            require(offline.length() == 1 && offline.getJSONObject(0).getString("id").equals("map-scanner"), "offline scanner catalog");
+            require(LauncherMapScannerPackage.catalog(offline).length() == 1, "catalog deduplicates scanner");
+            byte[] bundled = LauncherMapScannerPackage.bytes();
+            Path scanner = Paths.get(args[7]);
+            ByteArrayOutputStream scannerBuffer = new ByteArrayOutputStream();
+            try (ZipOutputStream zip = new ZipOutputStream(scannerBuffer)) {
+                for (String name : new String[]{"manifest.json", "main.lua"}) {
+                    zip.putNextEntry(new ZipEntry(name)); zip.write(Files.readAllBytes(scanner.resolve(name))); zip.closeEntry();
+                }
+            }
+            require(LauncherModImporter.install(new ByteArrayInputStream(scannerBuffer.toByteArray()), root.toFile(), prefs).equals("map-scanner"), "scanner imports");
+            require(!prefs.getBoolean("map-scanner", true), "scanner disabled by default");
+            require(LauncherModImporter.install(new ByteArrayInputStream(bundled), root.toFile(), prefs).equals("map-scanner"), "bundled scanner imports through normal validator");
+            require(new JSONObject(Files.readString(root.resolve("map-scanner/manifest.json"))).getString("hook").equals("map_scanner"), "bundled hook");
+            require(Files.readString(root.resolve("map-scanner/main.lua")).equals(Files.readString(scanner.resolve("main.lua"))), "bundled activation matches source package");
+            prefs.edit().putBoolean("map-scanner", true).commit();
+            LauncherModImporter.install(new ByteArrayInputStream(scannerBuffer.toByteArray()), root.toFile(), prefs);
+            require(!prefs.getBoolean("map-scanner", true), "scanner reimport follows disabled Lua-import policy");
             Path tools = Paths.get(args[6]);
             ByteArrayOutputStream toolsBuffer = new ByteArrayOutputStream();
             try (ZipOutputStream toolsZip = new ZipOutputStream(toolsBuffer)) {

@@ -127,6 +127,8 @@ Open **Mods** in the launcher and choose **Browse mods** or **Import ZIP**.
 
 Examples in this repository:
 
+- [Map Scanner](mods/map-scanner/) — included, disabled by default, since 0.1.40-beta. Search Forest/Desert starting maps by interactable counts or score from **Pause → Map Scanner**.
+
 - [Distrito Nimbo / Nimbo District](mods/distrito-nimbo/) — a procedurally generated Japanese neighborhood with hillside streets, shops, vending machines, gachapon, lanterns, moai shrines, Mewtwo bald-head statues, ten animated Pokémon species and three huge bosses that throw elemental volleys.
 - [Pikachu](mods/pikachu/) — an API 3 character with the charged **Thunderbolt**: five seconds of charge, then press **Aim** to discharge blue lightning around Pikachu.
 - [President Peluka](mods/president/) — a suited president with a huge mane and a **Chainsaw** that sweeps everything in front of him, adds Bloodmark and splashes blood. His **No Inflation** passive stops credit cards from raising prices and makes every purchase raise prices 20% less.

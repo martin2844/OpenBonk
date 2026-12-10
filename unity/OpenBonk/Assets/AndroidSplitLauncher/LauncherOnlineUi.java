@@ -33,8 +33,13 @@ final class LauncherOnlineUi {
             try {
                 JSONArray entries = LauncherOnline.metadata(LauncherOnline.CATALOG).getJSONArray("mods");
                 if (entries.length() > 500) throw new IOException("catalog too large");
-                a.runOnUiThread(() -> { if (alive(a)) a.showCatalog(entries); });
-            } catch (Exception e) { a.runOnUiThread(() -> { if (alive(a)) a.showCatalogError(LauncherImportError.describe(e, es)); }); }
+                JSONArray catalog = LauncherMapScannerPackage.catalog(entries);
+                a.runOnUiThread(() -> { if (alive(a)) a.showCatalog(catalog); });
+            } catch (Exception e) {
+                try { JSONArray local = LauncherMapScannerPackage.catalog(new JSONArray());
+                    a.runOnUiThread(() -> { if (alive(a)) a.showCatalog(local); });
+                } catch (Exception localError) { a.runOnUiThread(() -> { if (alive(a)) a.showCatalogError(LauncherImportError.describe(e, es)); }); }
+            }
         }, "openbonk-mod-catalog").start();
     }
     static void checkUpdate(SplitDataLauncher a, boolean es) { checkUpdate(a, es, false); }

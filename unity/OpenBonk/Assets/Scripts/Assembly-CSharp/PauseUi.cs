@@ -31,6 +31,7 @@ public class PauseUi : MonoBehaviour
 
 	private void Update()
 	{
+        if (OpenBonkMapScannerUi.IsOpen) return;
 		if (!gameObject.activeInHierarchy || (!main.activeSelf && !map.activeSelf)) return;
 		if (AlwaysUi.Instance != null && AlwaysUi.Instance.dynamicWindows != null && AlwaysUi.Instance.dynamicWindows.HasWindows()) return;
 		if (PlayerInput.IsConsoleOpen()) return;

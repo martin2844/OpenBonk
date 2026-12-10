@@ -65,6 +65,7 @@ public class UiManager : MonoBehaviour
 
 	private void Update()
 	{
+        if (OpenBonkMapScannerUi.HandleInput()) return;
 #if UNITY_ANDROID && !UNITY_EDITOR
 		if (AndroidItemLab.TryHandleCancel()) return;
 #endif

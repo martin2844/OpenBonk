@@ -108,7 +108,7 @@ internal static class AndroidLuaMods
         (manifest.hook == "unlock_all" || manifest.hook == "collect_spawned_xp" || manifest.hook == "auto_open_pots" ||
          manifest.hook == "item_lab" || manifest.hook == "chest_tracker" || manifest.hook == "minimap_zoom" ||
          manifest.hook == "toggle_everything" || manifest.hook == "run_metrics" || manifest.hook == "unlimited_offer_tools" ||
-         manifest.hook == "retry_on_death") && ValidRefresh(manifest);
+         manifest.hook == "retry_on_death" || manifest.hook == "map_scanner") && ValidRefresh(manifest);
 
     private static void LoadStartupPolicies()
     {
@@ -120,6 +120,7 @@ internal static class AndroidLuaMods
         OpenBonkMinimapPolicy.Reset();
         OpenBonkTogglePolicy.SetEnabled(false);
         OpenBonkRunMetrics.SetEnabled(false);
+        OpenBonkMapScanner.SetEnabled(false);
         OpenBonkOfferTools.SetEnabled(false);
         GameManager.RetryEnabled = false;
         string root = Path.Combine(Application.persistentDataPath, "Mods");

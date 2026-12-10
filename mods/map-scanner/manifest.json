@@ -1,0 +1,8 @@
+{
+  "id": "map-scanner",
+  "name": "Map Scanner",
+  "version": "1.0.0",
+  "api": 1,
+  "enabled": false,
+  "hook": "map_scanner"
+}

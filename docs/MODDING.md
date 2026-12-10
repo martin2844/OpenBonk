@@ -86,3 +86,12 @@ Experimental API 3 packages use a `manifest.json` with `api: 3`, `kind: "content
 For a procedural example, run `python3 mods/example-forest/build.py` from the repository root. It creates `mods/example-forest/example-forest.zip`; copy that ZIP to Android and import it as above. See each example's README for build-specific compatibility and its limits. API 3 asset bundles must target Android and match the host's expectations. Unsupported callbacks or assets cannot be made compatible merely by writing Lua.
 
 For detailed API 1, 2 and 3 behavior, validation, callback limits and known gaps, read the [runtime reference](../native/lua/README.md). Some sections describe experimental builds; verify behavior against the APK version you use.
+
+### Map Scanner (0.1.40-beta+)
+
+The `map-scanner` API 1 package activates the `map_scanner` host hook. It is
+included, disabled, in the matching launcher's mod list and catalog. Open
+**Pause → Map Scanner** for named count filters, weighted scores and bounded
+auto-rerolling on built-in Forest/Desert starting stages. See
+[Map Scanner](../mods/map-scanner/README.md) for controls and compatibility.
+An older runtime cannot gain this feature by importing the ZIP alone.

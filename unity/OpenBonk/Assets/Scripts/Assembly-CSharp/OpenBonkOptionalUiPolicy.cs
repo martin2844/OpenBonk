@@ -11,6 +11,7 @@ public static class OpenBonkOptionalUiPolicy
         if (!enabled) return;
         if (hook == "item_lab") OpenBonkItemGrantPolicy.SetEnabled(true);
         else if (hook == "chest_tracker") OpenBonkChestTracker.SetEnabled(true);
+        else if (hook == "map_scanner") OpenBonkMapScanner.SetEnabled(true);
         else if (hook == "run_metrics") OpenBonkRunMetrics.SetEnabled(true);
         else if (hook == "retry_on_death") GameManager.RetryEnabled = true;
     }

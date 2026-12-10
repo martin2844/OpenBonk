@@ -20,6 +20,7 @@ final class LauncherModHookValidation {
                 case "chest_tracker":
                 case "minimap_zoom":
                 case "toggle_everything":
+                case "map_scanner":
                 case "run_metrics":
                 case "unlimited_offer_tools":
                 case "retry_on_death":
