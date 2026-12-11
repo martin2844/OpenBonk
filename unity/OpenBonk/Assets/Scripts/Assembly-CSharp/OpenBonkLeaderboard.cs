@@ -1,6 +1,7 @@
 #if UNITY_ANDROID && !UNITY_EDITOR
 using System;
 using System.Collections;
+using System.Collections.Generic;
 using System.IO;
 using System.Text;
 using Assets.Scripts.Managers;
@@ -16,10 +17,18 @@ internal sealed class OpenBonkLeaderboard : MonoBehaviour
     private const string BaseUrl = "https://openbonk-leaderboard.vercel.app";
     private const string NameKey = "openbonk.player_name";
     private const int MaxNameLength = 24;
+    private const int QueueLifetimeSeconds = 48 * 60 * 60;
+    private const int MaxRetryDelaySeconds = 60 * 60;
+    private const string QueuePreferences = "openbonk_leaderboard";
+    private const string QueueKey = "pending_scores";
 
     private bool runActive;
     private bool submitted;
     private float runStartedAt;
+    private readonly ScoreQueue queue = new ScoreQueue();
+    private readonly System.Random retryRandom = new System.Random();
+    private bool queueLoaded;
+    private bool queueDirty;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
     private static void Install()
@@ -34,6 +43,7 @@ internal sealed class OpenBonkLeaderboard : MonoBehaviour
         PlayerName();
         GameManager.A_RunStarted += OnRunStarted;
         GameManager.A_GameOver += OnGameOver;
+        StartCoroutine(SendQueuedScores());
     }
 
     private void OnDestroy()
@@ -61,8 +71,29 @@ internal sealed class OpenBonkLeaderboard : MonoBehaviour
         string character = CharacterId();
         bool mods = ModsEnabled();
         string name = PlayerName();
-        StartCoroutine(Post("kills", name, score, duration, map, character, mods));
-        StartCoroutine(Post("kills_weekly", name, score, duration, map, character, mods));
+        long now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        foreach (string board in new[] { "kills", "kills_weekly" })
+        {
+            queue.items.Add(new PendingScore
+            {
+                payload = new ScoreRequest
+                {
+                    submissionId = Guid.NewGuid().ToString("N"),
+                    board = board,
+                    name = name,
+                    score = score,
+                    duration = duration,
+                    version = Application.version,
+                    map = map,
+                    character = character,
+                    mods = mods
+                },
+                expiresAt = now + QueueLifetimeSeconds,
+                nextAttemptAt = now
+            });
+        }
+        queueDirty = true;
+        SaveQueue();
     }
 
     // Vanilla content is sent by enum name; mod content by its stable
@@ -113,30 +144,128 @@ internal sealed class OpenBonkLeaderboard : MonoBehaviour
         }
     }
 
-    private IEnumerator Post(string board, string name, int score, int duration, string map, string character, bool mods)
+    private static AndroidJavaObject ScorePreferences()
     {
-        var payload = new ScoreRequest
+        using var unity = new AndroidJavaClass("com.unity3d.player.UnityPlayer");
+        using var activity = unity.GetStatic<AndroidJavaObject>("currentActivity");
+        return activity.Call<AndroidJavaObject>("getSharedPreferences", QueuePreferences, 0);
+    }
+
+    private bool LoadQueue()
+    {
+        if (queueLoaded) return true;
+        try
         {
-            board = board,
-            name = name,
-            score = score,
-            duration = duration,
-            version = Application.version,
-            map = map,
-            character = character,
-            mods = mods
-        };
-        var request = new UnityWebRequest(BaseUrl + "/api/v1/scores", "POST");
-        request.uploadHandler = new UploadHandlerRaw(Encoding.UTF8.GetBytes(JsonUtility.ToJson(payload)));
+            using var prefs = ScorePreferences();
+            string stored = prefs.Call<string>("getString", QueueKey, "");
+            if (!string.IsNullOrEmpty(stored))
+            {
+                try
+                {
+                    var previous = JsonUtility.FromJson<ScoreQueue>(stored);
+                    if (previous?.items != null) queue.items.AddRange(previous.items);
+                }
+                catch (ArgumentException)
+                {
+                    queueDirty = true;
+                    Debug.LogWarning("OpenBonk leaderboard queue data could not be read");
+                }
+            }
+            queueLoaded = true;
+        }
+        catch (Exception e)
+        {
+            Debug.LogWarning("OpenBonk leaderboard queue load: " + e.GetType().Name);
+        }
+        return queueLoaded;
+    }
+
+    private void SaveQueue()
+    {
+        if (!queueDirty || !LoadQueue()) return;
+        try
+        {
+            using var prefs = ScorePreferences();
+            using var editor = prefs.Call<AndroidJavaObject>("edit");
+            using var update = editor.Call<AndroidJavaObject>("putString", QueueKey, JsonUtility.ToJson(queue));
+            // Persist before the request can be sent or Android can kill the game process.
+            queueDirty = !editor.Call<bool>("commit");
+            if (queueDirty) Debug.LogWarning("OpenBonk leaderboard queue could not be saved");
+        }
+        catch (Exception e)
+        {
+            Debug.LogWarning("OpenBonk leaderboard queue save: " + e.GetType().Name);
+        }
+    }
+
+    private IEnumerator SendQueuedScores()
+    {
+        var idle = new WaitForSecondsRealtime(1f);
+        while (true)
+        {
+            if (!LoadQueue())
+            {
+                yield return idle;
+                continue;
+            }
+
+            long now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+            int expired = queue.items.RemoveAll(item => item == null || item.payload == null || item.expiresAt <= now);
+            queueDirty |= expired != 0;
+            SaveQueue();
+            if (queueDirty)
+            {
+                yield return idle;
+                continue;
+            }
+            PendingScore due = null;
+            foreach (var item in queue.items)
+                if (item.nextAttemptAt <= now && (due == null || item.nextAttemptAt < due.nextAttemptAt))
+                    due = item;
+
+            if (due == null) yield return idle;
+            else yield return Send(due);
+        }
+    }
+
+    private IEnumerator Send(PendingScore pending)
+    {
+        using var request = new UnityWebRequest(BaseUrl + "/api/v1/scores", "POST");
+        request.uploadHandler = new UploadHandlerRaw(Encoding.UTF8.GetBytes(JsonUtility.ToJson(pending.payload)));
         request.downloadHandler = new DownloadHandlerBuffer();
         request.SetRequestHeader("Content-Type", "application/json");
         request.timeout = 10;
         yield return request.SendWebRequest();
-        if (request.result != UnityWebRequest.Result.Success)
-            Debug.LogWarning("OpenBonk leaderboard " + board + ": " + request.error + " " + (request.downloadHandler != null ? request.downloadHandler.text : ""));
+
+        long status = request.responseCode;
+        bool accepted = request.result == UnityWebRequest.Result.Success && Acknowledged(request.downloadHandler.text);
+        if (accepted)
+        {
+            queue.items.Remove(pending);
+        }
+        else if (status >= 400 && status < 500 && status != 408 && status != 425 && status != 429)
+        {
+            queue.items.Remove(pending);
+            Debug.LogWarning("OpenBonk leaderboard rejected " + pending.payload.board + " score (HTTP " + status + ")");
+        }
         else
-            Debug.Log("OpenBonk leaderboard submitted " + board + ": " + score + " as " + name);
-        request.Dispose();
+        {
+            long now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+            int delay = Math.Min(MaxRetryDelaySeconds, 5 << Math.Min(pending.failures, 10));
+            delay = retryRandom.Next(delay * 4 / 5, delay + 1);
+            if (int.TryParse(request.GetResponseHeader("Retry-After"), out int retryAfter))
+                delay = Math.Max(delay, retryAfter);
+            pending.nextAttemptAt = Math.Min(pending.expiresAt, now + delay);
+            pending.failures = Math.Min(pending.failures + 1, 10);
+        }
+        queueDirty = true;
+        SaveQueue();
+    }
+
+    private static bool Acknowledged(string response)
+    {
+        try { return JsonUtility.FromJson<ScoreAcknowledgment>(response)?.ok == true; }
+        catch (ArgumentException) { return false; }
     }
 
     private static string PlayerName()
@@ -162,6 +291,7 @@ internal sealed class OpenBonkLeaderboard : MonoBehaviour
     [Serializable]
     private sealed class ScoreRequest
     {
+        public string submissionId;
         public string board;
         public string name;
         public int score;
@@ -170,6 +300,27 @@ internal sealed class OpenBonkLeaderboard : MonoBehaviour
         public string map;
         public string character;
         public bool mods;
+    }
+
+    [Serializable]
+    private sealed class ScoreAcknowledgment
+    {
+        public bool ok;
+    }
+
+    [Serializable]
+    private sealed class PendingScore
+    {
+        public ScoreRequest payload;
+        public long expiresAt;
+        public long nextAttemptAt;
+        public int failures;
+    }
+
+    [Serializable]
+    private sealed class ScoreQueue
+    {
+        public List<PendingScore> items = new List<PendingScore>();
     }
 }
 #endif

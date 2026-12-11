@@ -32,7 +32,7 @@ public class LeaderboardUiNew : MonoBehaviour
 
 	private bool isGlobal;
 
-	private void Awake()
+	private void OnEnable()
 	{
 #if UNITY_ANDROID && !UNITY_EDITOR
 		UnityEngine.Localization.Settings.LocalizationSettings.SelectedLocaleChanged += OnLocaleChanged;
@@ -40,10 +40,11 @@ public class LeaderboardUiNew : MonoBehaviour
 #endif
 	}
 
-	private void OnDestroy()
+	private void OnDisable()
 	{
 #if UNITY_ANDROID && !UNITY_EDITOR
 		UnityEngine.Localization.Settings.LocalizationSettings.SelectedLocaleChanged -= OnLocaleChanged;
+		StopAllCoroutines();
 #endif
 	}
 
@@ -75,7 +76,12 @@ public class LeaderboardUiNew : MonoBehaviour
 			LeaderboardResponse response = null;
 			try { response = JsonUtility.FromJson<LeaderboardResponse>(request.downloadHandler.text); }
 			catch (Exception e) { Debug.LogWarning("OpenBonk leaderboard parse: " + e.GetType().Name); }
-			if (response == null || response.entries == null || response.entries.Length == 0)
+			if (response == null || response.entries == null)
+			{
+				ShowUnavailable();
+				yield break;
+			}
+			if (response.entries.Length == 0)
 			{
 				ShowMessage(Localized("No scores yet", "Todavía no hay puntajes"));
 				yield break;
@@ -86,6 +92,8 @@ public class LeaderboardUiNew : MonoBehaviour
 
 	private LeaderboardResponse.Entry[] shownEntries;
 
+	private TextMeshProUGUI statusLabel;
+
 	private int firstShown;
 
 	private float dragRemainder;
@@ -95,6 +103,7 @@ public class LeaderboardUiNew : MonoBehaviour
 	// mouse wheel changes which part of the top entries they display.
 	private void ShowRows(LeaderboardResponse.Entry[] entries)
 	{
+		if (statusLabel != null) statusLabel.gameObject.SetActive(false);
 		if (entries.Length > MaxEntries) Array.Resize(ref entries, MaxEntries);
 		shownEntries = entries;
 		firstShown = 0;
@@ -122,7 +131,11 @@ public class LeaderboardUiNew : MonoBehaviour
 			var row = entries[firstShown + i];
 			var ui = rows[i];
 			ui.gameObject.SetActive(true);
-			if (ui.playerName != null) ui.playerName.text = string.IsNullOrEmpty(row.name) ? "Player" : row.name;
+			if (ui.playerName != null)
+			{
+				ui.playerName.enabled = true;
+				ui.playerName.text = string.IsNullOrEmpty(row.name) ? "Player" : row.name;
+			}
 			if (ui.rank != null) ui.rank.text = row.rank.ToString();
 			if (ui.score != null) ui.score.text = row.score.ToString("N0");
 			if (ui.playerIcon != null) ui.playerIcon.enabled = false;
@@ -211,7 +224,7 @@ public class LeaderboardUiNew : MonoBehaviour
 
 	private void ShowUnavailable()
 	{
-		ShowMessage(Localized("Leaderboard unavailable", "Clasificación no disponible"));
+		ShowMessage(Localized("Leaderboard down", "Clasificación no disponible"));
 	}
 
 	private void ShowMessage(string text)
@@ -224,16 +237,21 @@ public class LeaderboardUiNew : MonoBehaviour
 		{
 			if (message.playerName != null)
 			{
-				var rect = message.playerName.rectTransform;
-				rect.SetParent(message.transform, false);
-				rect.anchorMin = Vector2.zero;
-				rect.anchorMax = Vector2.one;
-				rect.offsetMin = new Vector2(8, 0);
-				rect.offsetMax = new Vector2(-8, 0);
-				message.playerName.alignment = TextAlignmentOptions.Center;
-				message.playerName.enableAutoSizing = true;
-				message.playerName.fontSizeMin = 10;
-				message.playerName.text = text;
+				if (statusLabel == null)
+				{
+					statusLabel = Instantiate(message.playerName, message.transform, false);
+					var rect = statusLabel.rectTransform;
+					rect.anchorMin = Vector2.zero;
+					rect.anchorMax = Vector2.one;
+					rect.offsetMin = new Vector2(8, 0);
+					rect.offsetMax = new Vector2(-8, 0);
+					statusLabel.alignment = TextAlignmentOptions.Center;
+					statusLabel.enableAutoSizing = true;
+					statusLabel.fontSizeMin = 10;
+				}
+				message.playerName.enabled = false;
+				statusLabel.text = text;
+				statusLabel.gameObject.SetActive(true);
 			}
 			if (message.rank != null) message.rank.text = "";
 			if (message.score != null) message.score.text = "";
