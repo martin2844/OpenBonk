@@ -47,3 +47,32 @@ Standard and RX/RY virtual HID controllers already expose camera input through
 Unity on the Xiaomi baseline. Thus this does not reproduce the Retroid's exact
 failure: tests explicitly exercise missing/stale legacy mappings, and device
 checks validate the new native path. Reporter confirmation remains required.
+
+## Signed APK and device checks
+
+The public ARM64 APK was rebuilt with the leaderboard submission queue from
+0.1.44, signed with the existing beta certificate, and installed over 0.1.43
+on the Xiaomi Redmi 12C (Android 17), without uninstalling.
+
+- Package `com.megabonk.nativeport.splittest`, version `0.1.45-beta`, code **47**.
+- Saves and installed mods were byte-for-byte identical immediately after upgrade.
+- Standard Z/RZ virtual HID: D-pad moves main-menu focus from Play to Unlocks;
+  left stick moves it to Quests. Neutral samples stop repeat navigation.
+- Right-stick horizontal and vertical input rotates the in-game camera; the
+  released stick leaves the view stationary after smoothing settles.
+- Start opens pause, D-pad navigates to Map, left stick navigates back, and A
+  resumes gameplay.
+- Replacing the controller with an RX/RY-only virtual HID also permits camera
+  yaw/pitch and left-stick pause-menu navigation. These are Android UHID events,
+  not shell key events or an injected game probe.
+- No fatal errors, JNI input failures or null-reference exceptions were found
+  for the game process during these checks. The game was stopped after testing.
+- Installed game-data OBB SHA-256 remains
+  `5e57197c6ed213095b3dc66fb518b9d1cfd6318d8961baed50a7a187383e445d`.
+- Compared with the published 0.1.44 APK, only managed metadata and Android
+  execution profiles changed under `assets/`. Native IL2CPP was freshly built;
+  metadata includes the controller fallback and leaderboard queue. No OBB or
+  controller QA probes are embedded in the APK.
+
+APK size: **64,980,708 bytes**. SHA-256:
+`5395fe7692e4f2b4e3cd7072b1dc557bf802af41835f5a5c4e35edbc9968a99a`.
