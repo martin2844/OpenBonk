@@ -30,6 +30,26 @@ public static class AndroidNativeInput
 		return new Vector2(Mathf.Clamp(raw.x * scale, -1f, 1f), Mathf.Clamp(raw.y * scale, -1f, 1f));
 	}
 	internal static float CombineMoveAxis(float keyboard, float stick) => Mathf.Abs(keyboard) >= Mathf.Abs(stick) ? keyboard : stick;
+	internal static float ResolveUiAxis(string axis, bool nativeAxes, Vector2 nativeMove,
+		Func<KeyCode, bool> key, Func<string, float> legacy)
+	{
+		bool horizontal = axis == HorizontalAxis || axis == ChestHorizontalAxis;
+		if (!horizontal && axis != "Vertical") return legacy(axis);
+		float device = horizontal ? nativeMove.x : nativeMove.y;
+		if (!nativeAxes) return CombineMoveAxis(legacy(axis), device);
+		// Once Android supplies axes, do not mix in a stale or mis-mapped Unity
+		// joystick axis. Keep keyboard navigation and the chest's A/D restriction.
+		bool positive = horizontal ? key(KeyCode.RightArrow) : key(KeyCode.UpArrow);
+		bool negative = horizontal ? key(KeyCode.LeftArrow) : key(KeyCode.DownArrow);
+		if (axis != ChestHorizontalAxis)
+		{
+			positive |= key(horizontal ? KeyCode.D : KeyCode.W);
+			negative |= key(horizontal ? KeyCode.A : KeyCode.S);
+		}
+		return CombineMoveAxis((positive ? 1f : 0f) - (negative ? 1f : 0f), device);
+	}
+	internal static float UiAxis(string axis) => ResolveUiAxis(axis, AndroidDeviceInput.HasControllerAxes,
+		AndroidDeviceInput.Move, Input.GetKey, Input.GetAxisRaw);
 	private static Vector2 MoveStick()
 	{
 		var legacy = ApplyMoveStickDeadZone(new Vector2(Input.GetAxisRaw("NativeStickMoveHorizontal"), Input.GetAxisRaw("NativeStickMoveVertical")));
@@ -122,7 +142,7 @@ public static class AndroidNativeInput
 		if (Matches(action, "UIHorizontal"))
 		{
 			#if UNITY_ANDROID && !UNITY_EDITOR
-			return Input.GetAxisRaw(restrictChestHorizontal ? ChestHorizontalAxis : HorizontalAxis);
+			return UiAxis(restrictChestHorizontal ? ChestHorizontalAxis : HorizontalAxis);
 			#else
 			return Input.GetAxis(restrictChestHorizontal ? ChestHorizontalAxis : HorizontalAxis);
 			#endif
@@ -133,15 +153,19 @@ public static class AndroidNativeInput
 		}
 		if (Matches(action, "UIVertical"))
 		{
+			#if UNITY_ANDROID && !UNITY_EDITOR
+			return UiAxis("Vertical");
+			#else
 			return Input.GetAxis("Vertical");
+			#endif
 		}
 		if (Matches(action, "Look Horizontal"))
 		{
-			return CombineMoveAxis(Input.GetAxis("ControllerLookHorizontal"), AndroidTouchInput.Look.x);
+			return CombineMoveAxis(AndroidDeviceInput.HasControllerLook ? AndroidDeviceInput.Look.x : Input.GetAxis("ControllerLookHorizontal"), AndroidTouchInput.Look.x);
 		}
 		if (Matches(action, "Look Vertical"))
 		{
-			return CombineMoveAxis(Input.GetAxis("ControllerLookVertical"), -AndroidTouchInput.Look.y);
+			return CombineMoveAxis(AndroidDeviceInput.HasControllerLook ? AndroidDeviceInput.Look.y : Input.GetAxis("ControllerLookVertical"), -AndroidTouchInput.Look.y);
 		}
 		return 0f;
 	}
@@ -293,13 +317,21 @@ internal sealed class AndroidNativeTriggerSampler : MonoBehaviour
 		}
 	}
 }
+#endif
 
 // Android can report a controller Start press as both joystick button 10 and
 // Return. Start is the pause action; do not also submit the focused UI button.
 internal sealed class AndroidUiInputOverride : BaseInput
 {
+	public override float GetAxisRaw(string axisName) => AndroidNativeInput.UiAxis(axisName);
+
 	public override bool GetButtonDown(string buttonName)
 	{
+		// StandaloneInputModule also queries axis names as buttons. A stale Unity
+		// axis must not turn a neutral native vector into a phantom menu step;
+		// its normal vector/direction repeat handling supplies navigation instead.
+		if (AndroidDeviceInput.HasControllerAxes && (buttonName == "Horizontal"
+			|| buttonName == "Vertical" || buttonName == "NativeChestHorizontal")) return false;
 		if (string.Equals(buttonName, "Submit", StringComparison.OrdinalIgnoreCase) && Input.GetKeyDown(KeyCode.JoystickButton10)) return false;
 		if (AndroidNativeInput.SwapMenuButtons)
 		{
@@ -309,4 +341,3 @@ internal sealed class AndroidUiInputOverride : BaseInput
 		return base.GetButtonDown(buttonName);
 	}
 }
-#endif

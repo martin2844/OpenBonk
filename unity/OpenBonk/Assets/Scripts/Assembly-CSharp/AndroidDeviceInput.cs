@@ -7,6 +7,9 @@ using Assets.Scripts.Managers;
 internal static class AndroidDeviceInput
 {
     internal static Vector2 Move { get; private set; }
+    internal static Vector2 Look { get; private set; }
+    internal static bool HasControllerAxes { get; private set; }
+    internal static bool HasControllerLook { get; private set; }
     internal static Vector2 MouseDelta { get; private set; }
     internal static bool MouseCaptured { get; private set; }
     internal static bool MouseAim { get; private set; }
@@ -24,6 +27,13 @@ internal static class AndroidDeviceInput
             AndroidNativeInput.CombineMoveAxis(stick.y, dpad.y));
     }
 
+    internal static Vector2 FilterLook(Vector2 raw)
+    {
+        // Match the existing controller-look axes: down is positive, 0.2 dead zone.
+        return new Vector2(Mathf.Abs(raw.x) <= .2f ? 0f : Mathf.Clamp(raw.x, -1f, 1f),
+            Mathf.Abs(raw.y) <= .2f ? 0f : Mathf.Clamp(raw.y, -1f, 1f));
+    }
+
     internal static bool WantsPointerCapture()
     {
         return Application.isFocused && !MyTime.paused && MyTime.unpauseTick < MyTime.tick
@@ -37,7 +47,8 @@ internal static class AndroidDeviceInput
 
     internal static void Sample()
     {
-        Move = MouseDelta = Vector2.zero;
+        Move = Look = MouseDelta = Vector2.zero;
+        HasControllerAxes = HasControllerLook = false;
         ControllerButtons = 0;
         MouseCaptured = MouseAim = false;
 #if UNITY_ANDROID && !UNITY_EDITOR
@@ -52,8 +63,11 @@ internal static class AndroidDeviceInput
             float[] state = activity.Call<float[]>("pollOpenBonkInput");
             ControllerRevision = activity.Call<int>("getOpenBonkControllerRevision");
             ControllerButtons = activity.Call<int>("getOpenBonkControllerButtons");
-            if (state == null || state.Length != 8 || !Application.isFocused) return;
+            if (state == null || state.Length != 12 || !Application.isFocused) return;
             Move = CombineMovement(new Vector2(state[0], state[1]), new Vector2(state[2], state[3]));
+            Look = FilterLook(new Vector2(state[8], state[9]));
+            HasControllerAxes = state[10] != 0;
+            HasControllerLook = state[11] != 0;
             MouseCaptured = capture && state[6] != 0;
             if (MouseCaptured)
             {

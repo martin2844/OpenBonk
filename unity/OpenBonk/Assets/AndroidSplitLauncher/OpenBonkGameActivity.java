@@ -17,7 +17,8 @@ public final class OpenBonkGameActivity extends UnityPlayerGameActivity {
     private boolean menuReady;
     // UI thread writes; UnityMain reads a coherent snapshot once per frame.
     private final Object inputLock = new Object();
-    private float stickX, stickY, hatX, hatY, mouseX, mouseY;
+    private float stickX, stickY, lookX, lookY, hatX, hatY, mouseX, mouseY;
+    private boolean controllerAxes, controllerLookAxes;
     private int controllerId = -1, mouseButtons, controllerRevision, controllerButtons;
     private boolean dpadLeft, dpadRight, dpadUp, dpadDown, pointerCaptured;
     private boolean captureWanted, captureRequested;
@@ -38,7 +39,8 @@ public final class OpenBonkGameActivity extends UnityPlayerGameActivity {
         synchronized (inputLock) {
             controllerRevision++;
             if (id != controllerId) return;
-            stickX = stickY = hatX = hatY = 0;
+            stickX = stickY = lookX = lookY = hatX = hatY = 0;
+            controllerAxes = controllerLookAxes = false;
             controllerButtons = 0;
             dpadLeft = dpadRight = dpadUp = dpadDown = false;
             controllerId = -1;
@@ -52,12 +54,27 @@ public final class OpenBonkGameActivity extends UnityPlayerGameActivity {
                 controllerId = event.getDeviceId();
                 stickX = event.getAxisValue(MotionEvent.AXIS_X);
                 stickY = -event.getAxisValue(MotionEvent.AXIS_Y);
+                InputDevice device = event.getDevice();
+                int rightX = MotionEvent.AXIS_Z, rightY = MotionEvent.AXIS_RZ;
+                if (!centeredAxis(device, rightX) || !centeredAxis(device, rightY)) {
+                    rightX = MotionEvent.AXIS_RX; rightY = MotionEvent.AXIS_RY;
+                }
+                controllerLookAxes = centeredAxis(device, rightX) && centeredAxis(device, rightY);
+                lookX = controllerLookAxes ? event.getAxisValue(rightX) : 0;
+                lookY = controllerLookAxes ? event.getAxisValue(rightY) : 0;
+                controllerAxes = true;
                 hatX = event.getAxisValue(MotionEvent.AXIS_HAT_X);
                 hatY = -event.getAxisValue(MotionEvent.AXIS_HAT_Y);
             }
         }
         // Preserve Unity's trigger, button and menu handling.
         return super.dispatchGenericMotionEvent(event);
+    }
+
+    private static boolean centeredAxis(InputDevice device, int axis) {
+        InputDevice.MotionRange range = device == null ? null : device.getMotionRange(axis, InputDevice.SOURCE_JOYSTICK);
+        // Do not mistake a one-sided trigger range for a right stick.
+        return range != null && range.getMin() < 0 && range.getMax() > 0;
     }
 
     @Override public boolean dispatchKeyEvent(KeyEvent event) {
@@ -111,7 +128,8 @@ public final class OpenBonkGameActivity extends UnityPlayerGameActivity {
             float dy = dpadUp == dpadDown ? 0 : dpadUp ? 1 : -1;
             float[] result = { stickX, stickY, Math.abs(dx) > Math.abs(hatX) ? dx : hatX,
                 Math.abs(dy) > Math.abs(hatY) ? dy : hatY, mouseX, mouseY,
-                pointerCaptured ? 1 : 0, (mouseButtons & MotionEvent.BUTTON_SECONDARY) != 0 ? 1 : 0 };
+                pointerCaptured ? 1 : 0, (mouseButtons & MotionEvent.BUTTON_SECONDARY) != 0 ? 1 : 0,
+                lookX, lookY, controllerAxes ? 1 : 0, controllerLookAxes ? 1 : 0 };
             mouseX = mouseY = 0;
             return result;
         }

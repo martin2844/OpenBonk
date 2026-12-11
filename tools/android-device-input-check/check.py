@@ -18,7 +18,12 @@ public class PackageManager { public static final String FEATURE_VULKAN_HARDWARE
 'android/util/Log.java': 'package android.util; public class Log { public static int i(String a,String b){return 0;} }',
 'android/view/accessibility/AccessibilityEvent.java': 'package android.view.accessibility; public class AccessibilityEvent { public static final int TYPE_WINDOW_CONTENT_CHANGED=1; }',
 'android/view/accessibility/AccessibilityNodeProvider.java': 'package android.view.accessibility; public class AccessibilityNodeProvider {}',
-'android/view/InputDevice.java': '''package android.view; public class InputDevice { public static final int SOURCE_KEYBOARD=0x101, SOURCE_JOYSTICK=0x1000010, SOURCE_GAMEPAD=0x401, SOURCE_DPAD=0x201; }''',
+'android/view/InputDevice.java': '''package android.view; public class InputDevice { public static final int SOURCE_KEYBOARD=0x101, SOURCE_JOYSTICK=0x1000010, SOURCE_GAMEPAD=0x401, SOURCE_DPAD=0x201;
+ public MotionRange[] ranges=new MotionRange[17];
+ public InputDevice(){ranges[11]=new MotionRange(-1,1);ranges[14]=new MotionRange(-1,1);}
+ public MotionRange getMotionRange(int axis,int source){return ranges[axis];}
+ public static class MotionRange {float min,max;public MotionRange(float a,float b){min=a;max=b;}public float getMin(){return min;}public float getMax(){return max;}}
+}''',
 'android/view/KeyEvent.java': '''package android.view;
 public class KeyEvent {
  public static final int KEYCODE_DPAD_UP=19, KEYCODE_DPAD_DOWN=20, KEYCODE_DPAD_LEFT=21, KEYCODE_DPAD_RIGHT=22, ACTION_DOWN=0, ACTION_UP=1;
@@ -31,8 +36,9 @@ public class KeyEvent {
 }''',
 'android/view/MotionEvent.java': '''package android.view;
 public class MotionEvent {
- public static final int ACTION_MOVE=2, AXIS_X=0, AXIS_Y=1, AXIS_HAT_X=15, AXIS_HAT_Y=16, BUTTON_SECONDARY=2;
+ public static final int ACTION_MOVE=2, AXIS_X=0, AXIS_Y=1, AXIS_Z=11, AXIS_RX=12, AXIS_RY=13, AXIS_RZ=14, AXIS_HAT_X=15, AXIS_HAT_Y=16, BUTTON_SECONDARY=2;
  public int source=InputDevice.SOURCE_JOYSTICK, action=ACTION_MOVE, id=1, buttons;
+ public InputDevice device=new InputDevice(); public InputDevice getDevice(){return device;}
  public float[] axes=new float[17]; public float x,y; public float[][] history=new float[0][];
  public boolean isFromSource(int s){return (source&s)==s;}
  public int getActionMasked(){return action;} public int getDeviceId(){return id;}
@@ -160,6 +166,26 @@ public class InputCheck {
   check(a.viewKeys==views+1,"keyboard retains view dispatch when game surface does not own focus");
   views=a.viewKeys;k.source=0;a.mSurfaceView.focused=true;a.dispatchKeyEvent(k);
   check(a.viewKeys==views+1,"unknown sources retain view dispatch");
+  a=new OpenBonkGameActivity();a.onCreate(new Bundle());e=new MotionEvent();
+  check(a.pollOpenBonkInput().length==12,"native snapshot includes right stick and availability");
+  near(a.pollOpenBonkInput()[10],0,"no axes before first joystick event");
+  e.axes[11]=.8f;e.axes[14]=-.6f;a.dispatchGenericMotionEvent(e);
+  s=a.pollOpenBonkInput();near(s[8],.8f,"right stick X");near(s[9],-.6f,"right stick Y retains camera convention");near(s[10],1,"native axes available");
+  s=a.pollOpenBonkInput();near(s[8],.8f,"held look persists between samples");
+  e.axes[11]=e.axes[14]=0;a.dispatchGenericMotionEvent(e);s=a.pollOpenBonkInput();near(s[8],0,"look X release");near(s[9],0,"look Y release");near(s[10],1,"neutral native sample remains authoritative");
+  e.axes[11]=1;a.dispatchGenericMotionEvent(e);a.manager.listener.onInputDeviceRemoved(99);near(a.pollOpenBonkInput()[8],1,"unrelated device does not clear look");
+  a.manager.listener.onInputDeviceRemoved(1);s=a.pollOpenBonkInput();near(s[8],0,"disconnect clears look");near(s[10],0,"disconnect clears availability");
+  a.dispatchGenericMotionEvent(e);a.onWindowFocusChanged(false);near(a.pollOpenBonkInput()[8],0,"focus loss clears look");
+  a.onWindowFocusChanged(true);a.dispatchGenericMotionEvent(e);a.onPause();near(a.pollOpenBonkInput()[8],0,"pause clears look");
+  a.dispatchGenericMotionEvent(e);e.id=2;e.axes[11]=0;a.dispatchGenericMotionEvent(e);near(a.pollOpenBonkInput()[8],0,"replacement controller cannot inherit look");
+  e.source=0x2002;e.axes[11]=1;a.dispatchGenericMotionEvent(e);near(a.pollOpenBonkInput()[8],0,"mouse cannot change controller look");
+  e.source=InputDevice.SOURCE_JOYSTICK;e.device.ranges[11]=new InputDevice.MotionRange(0,1);e.device.ranges[14]=new InputDevice.MotionRange(0,1);
+  a.dispatchGenericMotionEvent(e);s=a.pollOpenBonkInput();near(s[8],0,"trigger axes cannot turn camera");near(s[11],0,"unknown right stick retains Unity fallback");
+  e.device.ranges[12]=new InputDevice.MotionRange(-1,1);e.device.ranges[13]=new InputDevice.MotionRange(-1,1);e.axes[12]=-.7f;e.axes[13]=.4f;
+  a.dispatchGenericMotionEvent(e);s=a.pollOpenBonkInput();near(s[8],-.7f,"RX variant right stick");near(s[9],.4f,"RY variant right stick");near(s[11],1,"RX/RY native availability");
+  e.device.ranges[11]=new InputDevice.MotionRange(-1,1);e.device.ranges[14]=new InputDevice.MotionRange(-1,1);e.axes[11]=.3f;
+  a.dispatchGenericMotionEvent(e);near(a.pollOpenBonkInput()[8],.3f,"standard pair takes precedence");
+  e.device=null;a.dispatchGenericMotionEvent(e);near(a.pollOpenBonkInput()[11],0,"missing device safely retains Unity look fallback");
   System.out.println("Android input lifecycle: "+checks+" checks passed");
  }
 }'''

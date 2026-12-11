@@ -10,8 +10,16 @@ separate from gameplay bindings. Movement and camera sticks are not rebindable.
 
 Version 0.1.41-beta reads Android's left-stick X/Y and D-pad hat/key events directly
 alongside Unity's legacy joystick input. This addresses a potential failure path
-where a controller's buttons work but its movement axes do not. It does not
-establish that the Retroid Pocket 4 report is fixed on that device yet.
+where a controller's buttons work but its movement axes do not. The #68 reporter
+confirmed that movement works on Retroid Pocket 4, while camera and menus still
+needed attention.
+
+Version 0.1.45-beta extends that fallback to right-stick camera control and
+left-stick/D-pad menu navigation. It recognizes centered Z/RZ and RX/RY right
+sticks, preserves camera settings and keyboard navigation, and uses native
+neutral samples so stale Unity axes cannot keep the camera or menu moving.
+Physical Retroid confirmation is still pending; see
+[0.1.45 validation](ANDROID_0.1.45_VALIDATION.md).
 
 If movement still fails, report the exact OpenBonk version, Android version,
 controller model, handheld controller mode, whether left/right sticks work, and
