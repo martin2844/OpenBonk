@@ -61,9 +61,10 @@ public final class OpenBonkGameActivity extends UnityPlayerGameActivity {
     }
 
     @Override public boolean dispatchKeyEvent(KeyEvent event) {
-        if (event.isFromSource(InputDevice.SOURCE_GAMEPAD) || event.isFromSource(InputDevice.SOURCE_DPAD)
-                || event.isFromSource(InputDevice.SOURCE_JOYSTICK)) {
-            int code = event.getKeyCode();
+        int code = event.getKeyCode();
+        boolean controller = event.isFromSource(InputDevice.SOURCE_GAMEPAD) || event.isFromSource(InputDevice.SOURCE_DPAD)
+                || event.isFromSource(InputDevice.SOURCE_JOYSTICK);
+        if (controller) {
             int button = code == KeyEvent.KEYCODE_BUTTON_A ? 0 : code == KeyEvent.KEYCODE_BUTTON_B ? 1
                 : code == KeyEvent.KEYCODE_BUTTON_X ? 2 : code == KeyEvent.KEYCODE_BUTTON_Y ? 3
                 : code == KeyEvent.KEYCODE_BUTTON_L1 ? 4 : code == KeyEvent.KEYCODE_BUTTON_R1 ? 5
@@ -85,9 +86,15 @@ public final class OpenBonkGameActivity extends UnityPlayerGameActivity {
                     if (code == KeyEvent.KEYCODE_DPAD_DOWN) dpadDown = down;
                 }
             }
-            // The focused game surface can consume key-up before Activity sees it.
-            // Deliver both edges directly to GameActivity's native input callbacks,
-            // exactly once, so Unity gameplay and menu bindings cannot stay held.
+        }
+        // Pointer capture leaves the game surface focused even after release.
+        // That surface can consume physical keyboard events as well as controller
+        // events. Bypass it for both edges, including in menus after capture ends.
+        // Leave IME input, system keys and other focused views on Android's path.
+        boolean keyboard = event.isFromSource(InputDevice.SOURCE_KEYBOARD)
+                && (event.getFlags() & KeyEvent.FLAG_SOFT_KEYBOARD) == 0 && !event.isSystem()
+                && mSurfaceView != null && mSurfaceView.hasFocus();
+        if (controller || keyboard) {
             if (event.getAction() == KeyEvent.ACTION_DOWN) return super.onKeyDown(code, event);
             if (event.getAction() == KeyEvent.ACTION_UP) return super.onKeyUp(code, event);
         }

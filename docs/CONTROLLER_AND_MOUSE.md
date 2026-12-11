@@ -28,7 +28,10 @@ Touchscreen and controller camera input remain available.
 Device validation should include continuous 360-degree rotation in both
 directions, right-button aiming, pause/resume, chest and level-up menus,
 switching apps, disconnecting the mouse, and returning to the main menu.
-Samsung DeX hardware validation is still required.
+The #66 reporter confirmed continuous capture/rotation in Samsung DeX on
+0.1.41, but reported a keyboard regression. Version 0.1.43 fixes physical
+keyboard event routing while the game surface has focus; DeX confirmation of
+that follow-up remains pending. See [0.1.43 validation](ANDROID_0.1.43_VALIDATION.md).
 
 The 0.1.41 candidate was tested on a Xiaomi Redmi 12C running Android 17 with
 virtual USB HID gamepad and mouse devices routed through Android's input stack.

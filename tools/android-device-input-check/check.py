@@ -18,12 +18,14 @@ public class PackageManager { public static final String FEATURE_VULKAN_HARDWARE
 'android/util/Log.java': 'package android.util; public class Log { public static int i(String a,String b){return 0;} }',
 'android/view/accessibility/AccessibilityEvent.java': 'package android.view.accessibility; public class AccessibilityEvent { public static final int TYPE_WINDOW_CONTENT_CHANGED=1; }',
 'android/view/accessibility/AccessibilityNodeProvider.java': 'package android.view.accessibility; public class AccessibilityNodeProvider {}',
-'android/view/InputDevice.java': '''package android.view; public class InputDevice { public static final int SOURCE_JOYSTICK=0x1000010, SOURCE_GAMEPAD=0x401, SOURCE_DPAD=0x201; }''',
+'android/view/InputDevice.java': '''package android.view; public class InputDevice { public static final int SOURCE_KEYBOARD=0x101, SOURCE_JOYSTICK=0x1000010, SOURCE_GAMEPAD=0x401, SOURCE_DPAD=0x201; }''',
 'android/view/KeyEvent.java': '''package android.view;
 public class KeyEvent {
  public static final int KEYCODE_DPAD_UP=19, KEYCODE_DPAD_DOWN=20, KEYCODE_DPAD_LEFT=21, KEYCODE_DPAD_RIGHT=22, ACTION_DOWN=0, ACTION_UP=1;
  public static final int KEYCODE_BUTTON_A=96, KEYCODE_BUTTON_B=97, KEYCODE_BUTTON_X=99, KEYCODE_BUTTON_Y=100, KEYCODE_BUTTON_L1=102, KEYCODE_BUTTON_R1=103, KEYCODE_BUTTON_L2=104, KEYCODE_BUTTON_R2=105;
- public int source=InputDevice.SOURCE_DPAD, code, action, repeat, id=1;
+ public static final int FLAG_SOFT_KEYBOARD=2;
+ public int source=InputDevice.SOURCE_DPAD, code, action, repeat, id=1, flags; public boolean system;
+ public int getFlags(){return flags;} public boolean isSystem(){return system;}
  public boolean isFromSource(int s){return (source&s)==s;}
  public int getRepeatCount(){return repeat;} public int getKeyCode(){return code;} public int getAction(){return action;} public int getDeviceId(){return id;}
 }''',
@@ -71,7 +73,7 @@ public class UnityPlayerGameActivity {
  public static class InputEnabledSurfaceView {
   public int requests,releases; public boolean captured,focused,focusable;
   public void setFocusableInTouchMode(boolean value){focusable=value;}
-  public boolean requestFocus(){focused=focusable;return focused;}
+  public boolean requestFocus(){focused=focusable;return focused;} public boolean hasFocus(){return focused;}
   public interface CaptureListener { boolean onCaptured(InputEnabledSurfaceView view,MotionEvent event); }
   private CaptureListener captureListener;
   public void setOnCapturedPointerListener(CaptureListener listener){captureListener=listener;}
@@ -132,8 +134,32 @@ public class InputCheck {
   for(int n=0;n<3;n++){k.action=KeyEvent.ACTION_DOWN;a.dispatchKeyEvent(k);k.action=KeyEvent.ACTION_UP;a.dispatchKeyEvent(k);}
   check(a.keyDowns-downs==3 && a.keyUps-ups==3,"focused surface forwards every controller edge exactly once");
   check(a.viewKeys==views,"controller releases bypass consuming view dispatch");
-  k.source=0x101;k.code=62;k.action=KeyEvent.ACTION_DOWN;a.dispatchKeyEvent(k);
-  check(a.viewKeys==views+1,"ordinary keyboard dispatch unchanged");
+  k.source=InputDevice.SOURCE_KEYBOARD;
+  for(boolean captured:new boolean[]{true,false}){
+   a.setOpenBonkPointerCapture(captured);
+   for(int code:new int[]{51,29,47,32,111,19,20,21,22,62}){
+    k.code=code;downs=a.keyDowns;ups=a.keyUps;views=a.viewKeys;
+    for(int n=0;n<3;n++){
+     k.action=KeyEvent.ACTION_DOWN;k.repeat=0;a.dispatchKeyEvent(k);
+     k.repeat=1;a.dispatchKeyEvent(k);
+     k.action=KeyEvent.ACTION_UP;k.repeat=0;a.dispatchKeyEvent(k);
+    }
+    check(a.keyDowns-downs==6 && a.keyUps-ups==3,"keyboard edges/repeats forwarded exactly once: "+code+" capture="+captured);
+    check(a.viewKeys==views,"focused surface cannot consume keyboard edges");
+   }
+  }
+  near(a.pollOpenBonkInput()[3],0,"keyboard arrows do not enter controller D-pad state");
+  check(a.getOpenBonkControllerButtons()==0,"keyboard cannot activate controller rules");
+  views=a.viewKeys;k.system=true;k.code=24;k.action=KeyEvent.ACTION_DOWN;a.dispatchKeyEvent(k);
+  check(a.viewKeys==views+1,"system volume key retains Android dispatch");k.system=false;
+  views=a.viewKeys;k.flags=KeyEvent.FLAG_SOFT_KEYBOARD;a.dispatchKeyEvent(k);
+  check(a.viewKeys==views+1,"IME events retain view dispatch");k.flags=0;
+  views=a.viewKeys;k.action=2;a.dispatchKeyEvent(k);
+  check(a.viewKeys==views+1,"ACTION_MULTIPLE retains view dispatch");k.action=0;
+  views=a.viewKeys;a.mSurfaceView.focused=false;a.dispatchKeyEvent(k);
+  check(a.viewKeys==views+1,"keyboard retains view dispatch when game surface does not own focus");
+  views=a.viewKeys;k.source=0;a.mSurfaceView.focused=true;a.dispatchKeyEvent(k);
+  check(a.viewKeys==views+1,"unknown sources retain view dispatch");
   System.out.println("Android input lifecycle: "+checks+" checks passed");
  }
 }'''
