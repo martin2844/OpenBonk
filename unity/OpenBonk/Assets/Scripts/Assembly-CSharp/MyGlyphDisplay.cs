@@ -37,6 +37,10 @@ public class MyGlyphDisplay : MonoBehaviour
 
 	private void OnEnable()
 	{
+#if UNITY_WEBGL && !UNITY_EDITOR
+		KeyListener.A_MapChanged += RefreshNativeAction;
+		RefreshNativeAction();
+#endif
 #if UNITY_ANDROID && !UNITY_EDITOR
 		KeyListener.A_MapChanged += RefreshNativeAction;
 		RefreshNativeAction();
@@ -45,6 +49,9 @@ public class MyGlyphDisplay : MonoBehaviour
 
 	private void OnDisable()
 	{
+#if UNITY_WEBGL && !UNITY_EDITOR
+		KeyListener.A_MapChanged -= RefreshNativeAction;
+#endif
 #if UNITY_ANDROID && !UNITY_EDITOR
 		KeyListener.A_MapChanged -= RefreshNativeAction;
 #endif
@@ -62,7 +69,7 @@ public class MyGlyphDisplay : MonoBehaviour
 
 	public void SetAction(string action)
 	{
-#if UNITY_ANDROID && !UNITY_EDITOR
+#if (UNITY_ANDROID || UNITY_WEBGL) && !UNITY_EDITOR
 		nativeAction = action;
 		ShowNativeAction(action);
 #endif
@@ -74,6 +81,9 @@ public class MyGlyphDisplay : MonoBehaviour
 	internal void ShowNativeAction(string action)
 	{
 		string label = null;
+#if UNITY_WEBGL && !UNITY_EDITOR
+		label = OpenBonkWebTouch.Enabled ? (action == "Interact" ? "Usar" : action == "Jump" ? "Saltar" : action == "Slide" ? "Deslizar" : action == "Aim" ? "Apuntar" : action == "MapOverlay" ? "Mapa" : OpenBonkWebInput.Label(action)) : OpenBonkWebInput.Label(action);
+#else
 #if UNITY_ANDROID && !UNITY_EDITOR
 		lastTouchMode = TouchMode;
 		lastLocale = CurrentLocale;
@@ -88,6 +98,7 @@ public class MyGlyphDisplay : MonoBehaviour
 		else if (string.Equals(action, "Aim", System.StringComparison.OrdinalIgnoreCase)) label = AndroidControllerBindings.DisplayForAction(action) + " / Right Mouse";
 		else if (string.Equals(action, "MapOverlay", System.StringComparison.OrdinalIgnoreCase)) label = AndroidControllerBindings.DisplayForAction(action) + " / Tab";
 		else if (string.Equals(action, "QuickReset", System.StringComparison.OrdinalIgnoreCase)) label = AndroidControllerBindings.DisplayForAction(action) + " / R";
+#endif
 		if (i_glyph != null) { i_glyph.enabled = false; i_glyph.gameObject.SetActive(false); }
 		if (t_text != null)
 		{

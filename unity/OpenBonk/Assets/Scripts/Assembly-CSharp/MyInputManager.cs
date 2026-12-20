@@ -127,7 +127,9 @@ public class MyInputManager : MonoBehaviour
 
 	public static bool GetButton(string action)
 	{
-#if UNITY_ANDROID && !UNITY_EDITOR
+#if UNITY_WEBGL && !UNITY_EDITOR
+		return !OpenBonkWebBindings.Suppressed && ((OpenBonkWebTouch.Enabled && action != JumpBhop && AndroidTouchInput.Held(action)) || OpenBonkWebInput.Query(action, Input.GetKey));
+#elif UNITY_ANDROID && !UNITY_EDITOR
 		return AndroidNativeInput.GetButton(action);
 #else
 		Player rewiredPlayer = GetPlayer();
@@ -137,7 +139,9 @@ public class MyInputManager : MonoBehaviour
 
 	public static bool GetButtonDown(string action)
 	{
-#if UNITY_ANDROID && !UNITY_EDITOR
+#if UNITY_WEBGL && !UNITY_EDITOR
+		return !OpenBonkWebBindings.Suppressed && ((OpenBonkWebTouch.Enabled && action != JumpBhop && AndroidTouchInput.Down(action)) || OpenBonkWebInput.Query(action, Input.GetKeyDown));
+#elif UNITY_ANDROID && !UNITY_EDITOR
 		return AndroidNativeInput.GetButtonDown(action);
 #else
 		Player rewiredPlayer = GetPlayer();
@@ -147,7 +151,9 @@ public class MyInputManager : MonoBehaviour
 
 	public static bool GetButtonUp(string action)
 	{
-#if UNITY_ANDROID && !UNITY_EDITOR
+#if UNITY_WEBGL && !UNITY_EDITOR
+		return !OpenBonkWebBindings.Suppressed && ((OpenBonkWebTouch.Enabled && action != JumpBhop && AndroidTouchInput.Up(action)) || OpenBonkWebInput.Query(action, Input.GetKeyUp));
+#elif UNITY_ANDROID && !UNITY_EDITOR
 		return AndroidNativeInput.GetButtonUp(action);
 #else
 		Player rewiredPlayer = GetPlayer();
@@ -157,7 +163,14 @@ public class MyInputManager : MonoBehaviour
 
 	public static float GetAxis(string action)
 	{
-#if UNITY_ANDROID && !UNITY_EDITOR
+#if UNITY_WEBGL && !UNITY_EDITOR
+		if (OpenBonkWebTouch.Enabled && !OpenBonkWebBindings.Suppressed)
+		{
+			if (action == MoveHorizontal) return Mathf.Clamp(AndroidTouchInput.Move.x + OpenBonkWebInput.Axis(action), -1, 1);
+			if (action == MoveVertical) return Mathf.Clamp(AndroidTouchInput.Move.y + OpenBonkWebInput.Axis(action), -1, 1);
+		}
+		return OpenBonkWebInput.Axis(action);
+#elif UNITY_ANDROID && !UNITY_EDITOR
 		return AndroidNativeInput.GetAxis(action);
 #else
 		Player rewiredPlayer = GetPlayer();
@@ -172,6 +185,8 @@ public class MyInputManager : MonoBehaviour
 		return AndroidNativeInput.GetAxis(action);
 #endif
 	}
+
+
 
 #if !OPENBONK_NO_REWIRED || UNITY_EDITOR
 	private void SetController(Controller c)
@@ -193,9 +208,13 @@ public class MyInputManager : MonoBehaviour
 
 	public static bool IsActionBound(string action)
 	{
+#if UNITY_WEBGL && !UNITY_EDITOR
+		return OpenBonkWebInput.Keys(action).Length > 0;
+#else
 		if (string.Equals(action, Wallrun, System.StringComparison.OrdinalIgnoreCase))
 			return AndroidControllerBindings.TryGet(action, out int button) && button >= 0;
 		return false;
+#endif
 	}
 
 	private void OnSettingUpdated(string settingName, object o1, object o2)

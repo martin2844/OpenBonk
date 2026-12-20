@@ -218,6 +218,9 @@ public class CurrentSettings : MonoBehaviour
 		var config = SaveManager.Instance.config;
 		InitializeFirstLanguage(config);
 		CFSettings[] categories = { config.cfGameSettings, config.cfVideoSettings, config.cfAudioSettings, config.cfControlSettings, config.cfVisualsSettings, config.cfOtherSettings };
+#if UNITY_WEBGL && !UNITY_EDITOR
+		foreach (var category in categories) OpenBonkWebSettings.Restore(category);
+#endif
 		foreach (var category in categories)
 			foreach (var field in category.GetType().GetFields())
 			{
@@ -253,12 +256,18 @@ public class CurrentSettings : MonoBehaviour
 		object oldValue = field.GetValue(cfSettings);
 		field.SetValue(cfSettings, value);
 		OnSettingUpdated(settingName, value, oldValue);
+#if UNITY_WEBGL && !UNITY_EDITOR
+		OpenBonkWebSettings.Store(cfSettings);
+#endif
 	}
 
 	private void OnSettingUpdated(string name, object value, object oldValue)
 	{
 		switch (name)
 		{
+#if UNITY_WEBGL && !UNITY_EDITOR
+			case "web_graphics_quality": if (!Equals(value, oldValue)) OpenBonkWebSettings.Quality((int)value); break;
+#endif
 #if UNITY_ANDROID && !UNITY_EDITOR
 			case "resolution": UpdateResolution((int)value, (int)oldValue); break;
 			case "low_performance_mode":
@@ -383,7 +392,9 @@ public class CurrentSettings : MonoBehaviour
 
 	private void UpdateFullscreenMode(int i)
 	{
+		#if !UNITY_WEBGL || UNITY_EDITOR
 		Screen.fullScreenMode = (FullScreenMode)i;
+#endif
 	}
 
 	private void UpdateVSync(int i)
@@ -406,7 +417,11 @@ public class CurrentSettings : MonoBehaviour
 	private void UpdateShadowResolution(int i)
 	{
 		QualitySettings.shadowResolution = (UnityEngine.ShadowResolution)i;
+		#if UNITY_WEBGL && !UNITY_EDITOR
+		QualitySettings.shadowDistance = (i + 1) * 25f;
+#else
 		QualitySettings.shadowDistance = i * 40f;
+#endif
 	}
 
 	private void UpdateTextureQuality(int i)
@@ -426,7 +441,12 @@ public class CurrentSettings : MonoBehaviour
 
 	public void UpdateMixerVolume(float f, string groupVolumeName)
 	{
-		audioMixer.SetFloat(groupVolumeName, SliderToDb(f));
+#if UNITY_WEBGL && !UNITY_EDITOR
+		// Per-source Web audio handles category gains. AudioMixer is unsupported.
+		if (groupVolumeName == "MasterVolume") AudioListener.volume = Mathf.Clamp01(f);
+#else
+		if (audioMixer != null) audioMixer.SetFloat(groupVolumeName, SliderToDb(f));
+#endif
 	}
 
 	private float SliderToDb(float sliderValue)

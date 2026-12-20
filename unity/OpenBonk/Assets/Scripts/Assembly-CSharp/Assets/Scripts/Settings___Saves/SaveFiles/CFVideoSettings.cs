@@ -4,6 +4,9 @@ namespace Assets.Scripts.Settings___Saves.SaveFiles
 {
 	public class CFVideoSettings : CFSettings
 	{
+#if UNITY_WEBGL
+		public int web_graphics_quality = 1;
+#endif
 		public int resolution = -1;
 
 		public int target_monitor;
