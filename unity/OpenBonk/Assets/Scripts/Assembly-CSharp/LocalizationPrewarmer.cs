@@ -26,11 +26,20 @@ public class LocalizationPrewarmer : MonoBehaviour
 
 	public List<string> tableNamesToPreload;
 
+#if UNITY_WEBGL && !UNITY_EDITOR
+	private System.Collections.IEnumerator Start()
+	{
+		yield return LocalizationSettings.InitializationOperation;
+		OnLocaleChanged(LocalizationSettings.SelectedLocale);
+		LocalizationSettings.SelectedLocaleChanged += OnLocaleChanged;
+	}
+#else
 	private void Start()
 	{
 		OnLocaleChanged(LocalizationSettings.SelectedLocale);
 		LocalizationSettings.SelectedLocaleChanged += OnLocaleChanged;
 	}
+#endif
 
 	private void OnDestroy()
 	{
@@ -47,6 +56,9 @@ public class LocalizationPrewarmer : MonoBehaviour
 	public void PrewarmFontAsset(TMP_FontAsset fontAsset, Locale locale)
 	{
 		if (fontAsset == null || locale == null || tableNamesToPreload == null) return;
+#if UNITY_WEBGL && !UNITY_EDITOR
+		StartCoroutine(PrewarmWebAsync(fontAsset, locale));
+#else
 		var characters = new HashSet<char>();
 		foreach (string name in tableNamesToPreload)
 		{
@@ -61,7 +73,29 @@ public class LocalizationPrewarmer : MonoBehaviour
 		}
 		if (characters.Count > 0) fontAsset.TryAddCharacters(new string(new List<char>(characters).ToArray()), out _);
 		SortFallbacks(fontAsset);
+#endif
 	}
+
+#if UNITY_WEBGL && !UNITY_EDITOR
+	private System.Collections.IEnumerator PrewarmWebAsync(TMP_FontAsset fontAsset, Locale locale)
+	{
+		var characters = new HashSet<char>();
+		foreach (string name in tableNamesToPreload)
+		{
+			var operation = LocalizationSettings.StringDatabase.GetTableAsync(name, locale);
+			yield return operation;
+			if (LocalizationSettings.SelectedLocale != locale) yield break;
+			if (operation.Status != UnityEngine.ResourceManagement.AsyncOperations.AsyncOperationStatus.Succeeded || operation.Result == null) continue;
+			foreach (var entry in operation.Result.Values)
+			{
+				string value = entry?.LocalizedValue;
+				if (!string.IsNullOrEmpty(value)) foreach (char character in value) characters.Add(character);
+			}
+		}
+		if (characters.Count > 0) fontAsset.TryAddCharacters(new string(new List<char>(characters).ToArray()), out _);
+		SortFallbacks(fontAsset);
+	}
+#endif
 
 	private void SortFallbacks(TMP_FontAsset fontAsset)
 	{

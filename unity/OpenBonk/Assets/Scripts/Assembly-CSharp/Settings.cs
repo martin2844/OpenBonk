@@ -88,6 +88,9 @@ public class Settings : MonoBehaviour
 	private void OnDisable()
 	{
 		if (SaveManager.Instance != null) SaveManager.Instance.SaveConfig();
+#if UNITY_WEBGL && !UNITY_EDITOR
+		OpenBonkWebSettings.Flush();
+#endif
 	}
 
 	private void OnDestroy()
@@ -139,6 +142,13 @@ public class Settings : MonoBehaviour
 				if (localized != null) { localized.StringReference = new LocalizedString("SettingsHeaders", header.header); localized.RefreshString(); }
 			}
 			FieldInfo field = fields[index];
+#if UNITY_WEBGL && !UNITY_EDITOR
+			// Desktop display modes, controllers and mobile controls do not apply to this port.
+			if (field.Name == "resolution" || field.Name == "target_monitor" || field.Name == "fullscreen_mode" ||
+				field.Name == "vsync" || field.Name == "input_delay" || field.Name == "controller" ||
+				field.Name.StartsWith("controller_") || field.Name == "pause_on_controller_disconnect" ||
+				field.Name == "swap_menu_ab" || field.Name == "touch_controls") continue;
+#endif
 #if !UNITY_ANDROID || UNITY_EDITOR
 			if (field.Name == "low_performance_mode") continue;
 #endif
@@ -186,6 +196,10 @@ public class Settings : MonoBehaviour
 
 	public void ResetControls()
 	{
+#if UNITY_WEBGL && !UNITY_EDITOR
+		OpenBonkWebBindings.Reset();
+		RefreshSettings();
+#endif
 #if UNITY_ANDROID && !UNITY_EDITOR
 		AndroidControllerBindings.Reset();
 		if (SaveManager.Instance != null && SaveManager.Instance.config != null && SaveManager.Instance.config.cfControlSettings != null && CurrentSettings.Instance != null)
@@ -202,6 +216,12 @@ public class Settings : MonoBehaviour
 	{
 		var manager = SaveManager.Instance;
 		if (manager == null || CurrentSettings.Instance == null) return;
+#if UNITY_WEBGL && !UNITY_EDITOR
+		var previous = manager.config;
+		CFSettings[] oldCategories = { previous.cfGameSettings, previous.cfVideoSettings, previous.cfAudioSettings,
+			previous.cfControlSettings, previous.cfVisualsSettings, previous.cfOtherSettings };
+		foreach (var category in oldCategories) OpenBonkWebSettings.Forget(category);
+#endif
 		manager.NewSaveConfig();
 		var config = manager.config;
 		CFSettings[] categories = { config.cfGameSettings, config.cfVideoSettings, config.cfAudioSettings,
