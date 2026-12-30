@@ -80,7 +80,7 @@ public abstract class BetterSetting : MonoBehaviour
 		this.cfSettings = cfSettings;
 		options = ConfigSettingsUtility.GetSettingValues(settingName);
 		description = ConfigSettingsUtility.GetSettingDescription(settingName);
-		this.settingName.text = ConfigSettingsUtility.SettingNameToReadable(settingName, cfSettings);
+		this.settingName.text = settingName == "web_graphics_quality" ? "Calidad grafica" : ConfigSettingsUtility.SettingNameToReadable(settingName, cfSettings);
 		OnSetting();
 		ShowValue();
 		CheckExtraScripts();
@@ -107,7 +107,7 @@ public abstract class BetterSetting : MonoBehaviour
 	private void RefreshLanguage()
 	{
 		if (settingName == null || cfSettings == null || _settingName == null) return;
-		settingName.text = ConfigSettingsUtility.SettingNameToReadable(_settingName, cfSettings);
+		settingName.text = _settingName == "web_graphics_quality" ? "Calidad grafica" : ConfigSettingsUtility.SettingNameToReadable(_settingName, cfSettings);
 		ShowValue();
 	}
 

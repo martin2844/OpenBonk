@@ -461,6 +461,20 @@ public class MapGenerationController : MonoBehaviour
 #endif
 	}
 
+#if UNITY_WEBGL && !UNITY_EDITOR
+	private IEnumerator Start()
+	{
+		// The Android entry point lives in Awake and uses Java intent probes.
+		// Browser builds must start the recovered generator without those probes.
+		yield return null;
+		if (!CanUseRecoveredMap(MapController.currentMap) || MapController.currentStage == null)
+			throw new InvalidOperationException("Web map startup: selected map or stage is missing or unsupported.");
+		UnityEngine.Debug.Log("Web map startup: generating " + MapController.currentMap.name);
+		yield return GenerateMap();
+		UnityEngine.Debug.Log("Web map startup: generation completed.");
+	}
+#endif
+
 	private static bool CanUseRecoveredMap(MapData map)
 	{
 		return map != null && (map.mapType == EMapType.Tiles || map.mapType == EMapType.ProceduralMesh);

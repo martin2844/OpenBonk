@@ -63,10 +63,72 @@ public class PlayerInput : MonoBehaviour
 
 	private void Update()
 	{
+#if UNITY_WEBGL && !UNITY_EDITOR
+		UpdateWebCursor();
+		if (OpenBonkWebBindings.Suppressed) return;
+#endif
 		if (!CanInput() || MyTime.paused || MyTime.unpauseTick >= MyTime.tick || IsConsoleOpen()) return;
 		MovementInput();
 		RotationInput();
 	}
+
+#if UNITY_WEBGL && !UNITY_EDITOR
+	[System.Runtime.InteropServices.DllImport("__Internal")]
+	private static extern void OpenBonkResumePointerLock();
+	private bool resumeWebCursor;
+
+	// Request pointer lock on mouse-down so the browser can honor it on mouse-up.
+	// Never capture over menus; Escape and focus loss must leave the cursor free.
+	private void UpdateWebCursor()
+	{
+		WebGLInput.stickyCursorLock = false;
+		if (OpenBonkWebTouch.Enabled) { resumeWebCursor = false; if (Cursor.lockState != CursorLockMode.None) ReleaseWebCursor(); return; }
+		bool playing = !OpenBonkWebBindings.Suppressed && Application.isFocused && CanInput() && !MyTime.paused &&
+			!WindowManager.HasOpenWindow() && !IsConsoleOpen() &&
+			GameManager.Instance.IsPlaying() && MyPlayer.Instance != null && !MyPlayer.Instance.IsDead();
+		if (!Application.isFocused || Input.GetKeyDown(KeyCode.Escape))
+		{
+			resumeWebCursor = false;
+			ReleaseWebCursor();
+			return;
+		}
+		if (!playing)
+		{
+			// Remember only a lock that the game interrupted for an in-run UI.
+			bool inRun = GameManager.Instance != null && GameManager.Instance.IsPlaying() &&
+				MyPlayer.Instance != null && !MyPlayer.Instance.IsDead();
+			if (!inRun || IsConsoleOpen() || OpenBonkWebBindings.Suppressed) resumeWebCursor = false;
+			else if (Cursor.lockState == CursorLockMode.Locked) resumeWebCursor = true;
+			if (Cursor.lockState != CursorLockMode.None) ReleaseWebCursor();
+			return;
+		}
+		if (resumeWebCursor)
+		{
+			resumeWebCursor = false;
+			// Use the selection click's transient activation immediately; Unity's
+			// deferred request would otherwise wait for another click.
+			OpenBonkResumePointerLock();
+		}
+		if (Input.GetMouseButtonDown(0))
+		{
+			Cursor.lockState = CursorLockMode.Locked;
+			Cursor.visible = false;
+		}
+	}
+
+	private static void ReleaseWebCursor()
+	{
+		Cursor.lockState = CursorLockMode.None;
+		Cursor.visible = true;
+	}
+
+	private void OnApplicationFocus(bool focused)
+	{
+		if (!focused) { resumeWebCursor = false; ReleaseWebCursor(); }
+	}
+
+	private void OnDisable() { resumeWebCursor = false; ReleaseWebCursor(); }
+#endif
 
 	public static bool IsConsoleOpen()
 	{
@@ -140,6 +202,9 @@ public class PlayerInput : MonoBehaviour
 
 	public void RotationInput()
 	{
+#if UNITY_WEBGL && !UNITY_EDITOR
+		if (OpenBonkWebTouch.Enabled) { ManualRotation(); PlayerCamera.Instance.CameraInput(cameraRotation); return; }
+#endif
 #if UNITY_ANDROID && !UNITY_EDITOR
 		ManualRotation();
 		PlayerCamera.Instance.CameraInput(cameraRotation);
@@ -162,6 +227,9 @@ public class PlayerInput : MonoBehaviour
 		var controls = SaveManager.Instance.config.cfControlSettings;
 		float mouseX = Input.GetAxis(stringMouseX);
 		float mouseY = Input.GetAxis(stringMouseY);
+#if UNITY_WEBGL && !UNITY_EDITOR
+		if (OpenBonkWebTouch.Enabled) { var delta = OpenBonkWebTouch.CameraDelta; mouseX = delta.x; mouseY = delta.y; }
+#endif
 #if UNITY_ANDROID && !UNITY_EDITOR
 		if (AndroidDeviceInput.MouseCaptured)
 		{

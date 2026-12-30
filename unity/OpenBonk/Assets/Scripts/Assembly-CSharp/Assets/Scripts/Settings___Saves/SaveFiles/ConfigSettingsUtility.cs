@@ -33,6 +33,7 @@ namespace Assets.Scripts.Settings___Saves.SaveFiles
 		{
 			switch (settingName)
 			{
+				case "web_graphics_quality": return new[] { "Bajo", "Medio", "Alto" };
 				case "anti_aliasing": return Enum.GetNames(typeof(AntiAliasing));
 				case "bloom": return Enum.GetNames(typeof(Bloom));
 				case "controller_type": return Enum.GetNames(typeof(EControllerType));

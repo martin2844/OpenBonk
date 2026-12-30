@@ -29,7 +29,7 @@ public class InputSetting : BetterSetting
 
 	private void OnEnable()
 	{
-#if UNITY_ANDROID && !UNITY_EDITOR
+#if (UNITY_ANDROID || UNITY_WEBGL) && !UNITY_EDITOR
 		if (!nativeListening) ShowValue();
 #endif
 	}
@@ -68,6 +68,13 @@ public class InputSetting : BetterSetting
 
 	protected override void ShowValue()
 	{
+#if UNITY_WEBGL && !UNITY_EDITOR
+		if (keyDisplays != null && keyDisplays.Length > 0 && OpenBonkWebBindings.Defaults.ContainsKey(_settingName ?? ""))
+		{
+			SetNativeLabel(keyDisplays[0], OpenBonkWebBindings.Name(OpenBonkWebBindings.Get(_settingName)));
+			for (int i = 1; i < keyDisplays.Length; i++) if (keyDisplays[i] != null) keyDisplays[i].gameObject.SetActive(false);
+		}
+#endif
 #if UNITY_ANDROID && !UNITY_EDITOR
 		if (keyDisplays == null || keyDisplays.Length == 0 || keyDisplays[0] == null) return;
 		SetNativeLabel(keyDisplays[0], IsNativeControllerRow ? AndroidControllerBindings.DisplayForAction((string)_settingValue) : AndroidControlText.Fixed);
@@ -76,11 +83,48 @@ public class InputSetting : BetterSetting
 
 	public void StartListening(int slot)
 	{
+#if UNITY_WEBGL && !UNITY_EDITOR
+		if (OpenBonkWebBindings.Defaults.ContainsKey(_settingName ?? "") && !OpenBonkWebBindings.Listening) StartCoroutine(ListenForWebKey());
+#endif
 #if UNITY_ANDROID && !UNITY_EDITOR
 		if (!IsNativeControllerRow || nativeListening || AndroidControllerBindings.IsListening) return;
 		StartCoroutine(ListenForNativeButton());
 #endif
 	}
+
+#if UNITY_WEBGL && !UNITY_EDITOR
+	private IEnumerator ListenForWebKey()
+	{
+		int generation = ++nativeListenGeneration;
+		nativeListening = OpenBonkWebBindings.Listening = true;
+		nativeEventSystem = EventSystem.current;
+		if (nativeEventSystem != null) { previousNavigation = nativeEventSystem.sendNavigationEvents; nativeEventSystem.sendNavigationEvents = false; }
+		SetNativeLabel(keyDisplays[0], "Tecla / Esc: cancelar");
+		float ready = Time.unscaledTime + .35f, timeout = Time.unscaledTime + 12f;
+		var keys = (KeyCode[])System.Enum.GetValues(typeof(KeyCode));
+		while (generation == nativeListenGeneration && Time.unscaledTime < timeout && Application.isFocused)
+		{
+			if (Time.unscaledTime >= ready)
+			{
+				if (Input.GetKeyDown(KeyCode.Escape)) break;
+				KeyCode selected = KeyCode.None;
+				foreach (var key in keys) if (OpenBonkWebBindings.Allowed(key) && Input.GetKeyDown(key)) { selected = key; break; }
+				if (selected != KeyCode.None)
+				{
+					if (OpenBonkWebBindings.Set(_settingName, selected))
+					{
+						while (generation == nativeListenGeneration && Input.GetKey(selected) && Time.unscaledTime < timeout) yield return null;
+						break;
+					}
+					SetNativeLabel(keyDisplays[0], "Tecla en uso; elige otra");
+				}
+			}
+			yield return null;
+		}
+		if (generation != nativeListenGeneration) yield break;
+		EndNativeListening(); ShowValue();
+	}
+#endif
 
 	private IEnumerator ListenForNativeButton()
 	{
@@ -125,6 +169,10 @@ public class InputSetting : BetterSetting
 		nativeListening = false;
 		nativeListenGeneration++;
 		AndroidControllerBindings.IsListening = false;
+#if UNITY_WEBGL && !UNITY_EDITOR
+		OpenBonkWebBindings.Listening = false;
+		OpenBonkWebBindings.SuppressUntil = Time.unscaledTime + .25f;
+#endif
 		if (nativeEventSystem != null) nativeEventSystem.sendNavigationEvents = previousNavigation;
 		nativeEventSystem = null;
 	}

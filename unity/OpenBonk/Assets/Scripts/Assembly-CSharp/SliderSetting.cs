@@ -36,7 +36,8 @@ public class SliderSetting : BetterSetting
 
 	public void UpdateValueInputField()
 	{
-		_settingValue = Mathf.Clamp(float.Parse(valueText.text), slider.minValue, slider.maxValue);
+		if (!float.TryParse(valueText.text, out float parsed) || float.IsNaN(parsed) || float.IsInfinity(parsed)) { ShowValue(); return; }
+		_settingValue = Mathf.Clamp(parsed, slider.minValue, slider.maxValue);
 		slider.value = (float)_settingValue;
 		ShowValue();
 		SaveValue();

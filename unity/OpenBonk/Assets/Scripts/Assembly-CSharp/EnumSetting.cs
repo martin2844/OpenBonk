@@ -34,7 +34,7 @@ public class EnumSetting : BetterSetting
 			dots += i == current ? "<sprite name=\"CircleFilled\">" : "<sprite name=\"CircleHollow\">";
 			if (i + 1 < options.Length) dots += "  ";
 		}
-		valueText.text = ConfigSettingsUtility.GetSettingEnumLocalized(options[current]) + "\n<size=45%>" + dots;
+		valueText.text = (_settingName == "web_graphics_quality" ? options[current] : ConfigSettingsUtility.GetSettingEnumLocalized(options[current])) + "\n<size=45%>" + dots;
 	}
 
 	private int GetValue()
